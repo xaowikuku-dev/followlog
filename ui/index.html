@@ -359,6 +359,14 @@
   .topt .dd{flex:none;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--panel);color:var(--mut);white-space:nowrap}
   .topt .dd.d4,.topt .dd.d5{color:var(--bad)} .topt .dd.d3{color:var(--warn, #e8913a)}
   .dialog .tnote2{margin-top:14px;font-size:12.5px;color:var(--mut);text-align:center;line-height:1.5}
+  .topt .part{display:block;margin-top:2px;color:var(--info);font-size:11.5px}
+  .dialog.risk{width:480px;text-align:left;border-color:color-mix(in srgb, var(--bad) 55%, var(--line2))}
+  .dialog.risk h3{text-align:center;color:var(--bad)}
+  .dialog.risk .rk{width:50px;height:50px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:800;
+    background:color-mix(in srgb, var(--bad) 16%, var(--panel));color:var(--bad);animation:pop .35s}
+  .dialog.risk ul{margin:12px 0 0;padding:0;list-style:none;font-size:13.3px;line-height:1.5;color:var(--txt)}
+  .dialog.risk li{padding:4px 0 4px 18px;position:relative} .dialog.risk li::before{content:"";position:absolute;left:3px;top:12px;width:6px;height:6px;border-radius:50%;background:var(--bad)}
+  .dialog.risk .btn.danger{background:var(--bad);color:#fff} .dialog.risk .btn:disabled{opacity:.5;cursor:not-allowed}
   .hero .why{display:block;margin-top:6px;padding:0;font-size:12.5px} .hero .why[hidden]{display:none}
   .dialog.whyd{width:470px;text-align:left} .dialog.whyd h3{text-align:center}
   .dialog.whyd p{margin-top:10px;line-height:1.55;color:var(--txt);font-size:13.5px} .dialog.whyd p.m{color:var(--mut)}
@@ -571,7 +579,7 @@
           <button class="btn" id="tSave">Elegir</button>
           <button class="link" id="tClear" hidden>Quitar</button>
         </div>
-        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Al pulsar Track eliges qué leer: todo, solo tus listas o solo las suyas. Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
+        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Al pulsar Track eliges qué leer: todo, solo tus listas o solo las suyas. Por seguridad, solo se leen sus listas si tienen hasta 3.000 personas, y como máximo 1.500 personas por track (las más grandes, por partes). Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
         <div class="tgo"><p id="tEta"></p><button class="btn" id="tTrack">Track</button></div>
       </div>
       <div id="tBody"></div>
@@ -1002,21 +1010,46 @@ function openTrackMenu(){
   if(!opts.some(o=>o.key===trackPick && !o.disabled)) trackPick = 'all';
   const row = o => {
     const time = o.unknown ? 'Se calculará al empezar' : (o.people ? `${num(o.people)} personas · ${etaText(o)}` : 'Aún no hay datos para calcularlo');
+    const part = o.disabled || o.unknown ? '' : o.resumed ? `<span class="part">Por partes: sigue donde se quedó (${num(o.resumed)} ya leídas)</span>`
+      : o.chunks > 1 ? `<span class="part">Por partes: ${num(state.trackLimit || 1500)} en este track y el resto en ${o.chunks - 1} ${o.chunks - 1 === 1 ? 'track más' : 'tracks más'}</span>` : '';
     const days = o.unknown ? '' : `<span class="dd d${o.days}">Siguiente en ${o.days} ${o.days===1?'día':'días'}</span>`;
     return `<button class="topt${o.key===trackPick?' on':''}" data-k="${o.key}"${o.disabled?' disabled':''}>
-      <span class="r"></span><span class="tx"><b>${esc(o.label)}</b><small>${o.disabled ? esc(o.disabled) : time}</small></span>${o.disabled ? '' : days}</button>`;
+      <span class="r"></span><span class="tx"><b>${esc(o.label)}</b><small>${o.disabled ? esc(o.disabled) : time}</small>${part}</span>${o.disabled ? '' : days}</button>`;
   };
   const d = showDialog(`<h3>¿Qué quieres trackear?</h3><p>Cuantas más personas, más tarda y más hay que esperar para el siguiente track.</p>
     ${opts.map(row).join('')}
-    <p class="tnote2">La espera va de <b>1 día</b> (pocas personas) hasta <b>5 días</b> (muchas). Para tus propios datos es mejor el <b>.zip</b>: no gasta espera.</p>
+    <p class="tnote2">Por seguridad, como máximo se leen <b>${num(state.trackLimit || 1500)} personas por track</b>; las listas más grandes se leen por partes. La espera va de <b>1 día</b> (pocas personas) a <b>5 días</b> (muchas). Para tus propios datos es mejor el <b>.zip</b>: no gasta espera.</p>
     <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button><button class="btn" data-a="go">Empezar</button></div>`,
     {Escape: closeDialog, Enter: ()=>go()});
   d.classList.add('topts');
   d.onclick = e=>{ const b = e.target.closest('.topt'); if(!b || b.disabled) return;
     trackPick = b.dataset.k; d.querySelectorAll('.topt').forEach(x=>x.classList.toggle('on', x===b)); };
   d.querySelector('[data-a=no]').onclick = closeDialog;
-  const go = ()=>{ const o = opts.find(x=>x.key===trackPick); if(!o || o.disabled) return; closeDialog(); startTrack(o.parts); };
+  const go = ()=>{ const o = opts.find(x=>x.key===trackPick); if(!o || o.disabled) return;
+    if(o.warn){ riskWarning(o); return; }
+    closeDialog(); startTrack(o.parts); };
   d.querySelector('[data-a=go]').onclick = go;
+}
+/* aviso fuerte para tracks grandes: cuenta atras antes de poder empezar */
+function riskWarning(o){
+  const SECS = 8;
+  const d = showDialog(`<div class="rk">!</div><h3>Track grande: ${num(o.people)} personas</h3>
+    <ul>
+      <li>Leer tantas personas de golpe es lo que más puede hacer que la red social <b>limite o sancione tu cuenta</b>.</li>
+      <li>FollowLog va despacio a propósito, pero <b>no es 100 % seguro</b>: los tracks grandes pueden dejar marcas en el historial de tu cuenta.</li>
+      <li>Tardará <b>${etaText(o)}</b> y el siguiente track no podrá hacerse hasta dentro de <b>${o.days} ${o.days===1?'día':'días'}</b>.</li>
+      <li>Mientras tanto, evita abrir listas de seguidores en el móvil.</li>
+      <li>Para tus propios datos es mejor el <b>.zip</b> de Instagram: no hace peticiones ni pide contraseña.</li>
+    </ul>
+    <div class="acts"><button class="btn ghost" data-a="no">Mejor no</button><button class="btn danger" data-a="go" disabled>Entiendo los riesgos (${SECS})</button></div>`,
+    {Escape: closeDialog});
+  d.classList.add('risk');
+  d.querySelector('[data-a=no]').onclick = closeDialog;
+  const b = d.querySelector('[data-a=go]');
+  let left = SECS;
+  const t = setInterval(()=>{ left--; if(!dlg || dlg.querySelector('.dialog') !== d){ clearInterval(t); return; }
+    if(left > 0) b.textContent = `Entiendo los riesgos (${left})`; else { clearInterval(t); b.disabled = false; b.textContent = 'Entiendo los riesgos, empezar'; } }, 1000);
+  b.onclick = ()=>{ if(b.disabled) return; closeDialog(); startTrack(o.parts); };
 }
 async function startTrack(parts){
   const r = await pywebview.api.track_auto(parts);
@@ -1071,6 +1104,11 @@ window.onTrackEvent = (kind, p)=>{
     if(p.ok && p.targetOnly){ $('#hBar').style.width = '100%'; applyState(p.state);
       toast(`Seguimiento de @${p.target ? p.target.u : ''} guardado`); go('target'); return; }
     if(p.ok && p.target) setTimeout(()=>toast(`También se guardó el seguimiento de @${p.target.u}`), 2600);
+    if(p.ok && p.partial && p.partial.length){
+      const msg = p.partial.map(x=>`${num(x.read)} de ${num(x.total)} ${x.label}`).join(' · ');
+      setTimeout(()=>toast(`Leído por partes: ${msg}. El resto se leerá en el siguiente track.`, false, true), p.partialOnly ? 0 : 5200);
+      if(p.partialOnly){ $('#hBar').style.width = '100%'; applyState(p.state); return; }
+    }
     if(!p.ok){ toast(p.error, true, true); renderHero(); if($('#relations.on')) renderRelations(); return; }
     $('#hBar').style.width = '100%';
     if(p.followingOnly){ applyState(p.state); toast('Lista de seguidos guardada'); return; }
@@ -1306,6 +1344,7 @@ function renderTargetSetup(){
   const all = (state.trackOptions || []).find(o=>o.key==='all');
   $('#tEta').innerHTML = !t ? 'Elige a una persona para poder trackearla.'
     : !t.profile ? `El primer track de <b>@${esc(t.u)}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.`
+    : all && all.disabled ? `Trackear todo: ${esc(all.disabled)}.`
     : all ? `Trackear todo (tus listas + @${esc(t.u)}): <b>${num(all.people)}</b> personas, ${etaText(all)}. Siguiente track en <b>${all.days} ${all.days===1?'día':'días'}</b>.` : '';
 }
 $('#tSave').onclick = async ()=>{
