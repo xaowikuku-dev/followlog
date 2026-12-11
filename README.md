@@ -1,6 +1,9 @@
-# IG Tracker
+# FollowLog
 
-App de escritorio para Windows que lleva el control de tus seguidores de Instagram: quién te siguió, quién se fue, a quién sigues, quién no te sigue de vuelta y quién cambió de @.
+<img src="icono/followlog.png" width="96" alt="Logo de FollowLog">
+
+
+App de escritorio para Windows (antes llamada IG Tracker) que lleva el control de tus seguidores de Instagram: quién te siguió, quién se fue, a quién sigues, quién no te sigue de vuelta y quién cambió de @.
 
 ## Requisitos
 
@@ -11,7 +14,7 @@ App de escritorio para Windows que lleva el control de tus seguidores de Instagr
 
 ## Descargar
 
-Descarga el instalador `IGTracker-Setup-x.y.z.exe` desde la página de **[Releases](../../releases/latest)**.
+Descarga el instalador `FollowLog-Setup-x.y.z.exe` desde la página de **[Releases](../../releases/latest)**.
 
 - No necesita permisos de administrador.
 - Windows puede mostrar "Windows protegió su PC" porque el instalador no está firmado: **Más información → Ejecutar de todas formas**.
@@ -25,4 +28,4 @@ Descarga el instalador `IGTracker-Setup-x.y.z.exe` desde la página de **[Releas
 
 ## Aviso
 
-Proyecto personal, no afiliado a Instagram ni a Meta. El track automático lee tus listas como lo hace la web de Instagram, despacio y con pausas; úsalo con moderación y bajo tu responsabilidad.
+Proyecto personal e independiente, no afiliado a Instagram ni a Meta. Instagram es una marca de Meta. El track automático lee tus listas como lo hace la web de Instagram, despacio y con pausas; úsalo con moderación y bajo tu responsabilidad.

@@ -1,4 +1,4 @@
-/* ================= Tutorial de bienvenida de IG Tracker =================
+/* ================= Tutorial de bienvenida de FollowLog =================
    - Se muestra la primera vez que se abre la app (y cuando se pulsa "?").
    - Mientras dura, la app usa DATOS DE SIMULACION y una API falsa:
      nada de lo que se haga en el tutorial (fijar, etiquetar, track...) toca los datos reales.
@@ -408,7 +408,7 @@
   function hideCard(){ if (!card) return; const c = card; card = null; c.classList.remove('show'); setTimeout(() => c.remove(), 400); }
 
   function showWelcome(){
-    const c = showCard(`<div class="logo2"></div><h2>Bienvenido a IG Tracker</h2>
+    const c = showCard(`<div class="logo2"></div><h2>Bienvenido a FollowLog</h2>
       <p>Te enseño lo importante en ${STEPS.length} pasos cortos. Es interactivo: te iré señalando qué pulsar.</p>
       <span class="sim">Durante el tutorial verás datos de simulación, no los tuyos</span>
       <div class="tut-acts"><button class="tut-btn" data-a="skip">Saltar</button><button class="tut-btn main" data-a="go">Empezar</button></div>`);
@@ -418,8 +418,8 @@
 
   function showFinal(){
     const c = showCard(`<div class="logo2"></div><h2>¡Todo listo!</h2>
-      <p>Ya sabes usar IG Tracker. Ahora verás tus datos reales; lo que hiciste en el tutorial no se guardó.</p>
-      <div class="tut-acts"><button class="tut-btn main" data-a="end">Empezar a usar IG Tracker</button></div>`);
+      <p>Ya sabes usar FollowLog. Ahora verás tus datos reales; lo que hiciste en el tutorial no se guardó.</p>
+      <div class="tut-acts"><button class="tut-btn main" data-a="end">Empezar a usar FollowLog</button></div>`);
     c.querySelector('[data-a=end]').onclick = () => finish(false);
   }
 

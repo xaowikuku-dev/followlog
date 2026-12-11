@@ -1,4 +1,4 @@
-; Instalador de IG Tracker (Inno Setup 6)
+; Instalador de FollowLog, antes IG Tracker (Inno Setup 6)
 ; Se compila con build_instalador.ps1, que pasa la version (/DAppVersion=x.y.z).
 ; Los datos del usuario (tracks, fotos, sesion) viven en %USERPROFILE%\IG Tracker:
 ; ni la instalacion, ni las actualizaciones, ni la desinstalacion los tocan.
@@ -6,8 +6,8 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
-#define AppName "IG Tracker"
-#define AppExe "IGTracker.exe"
+#define AppName "FollowLog"
+#define AppExe "FollowLog.exe"
 #define Root ".."
 
 [Setup]
@@ -27,12 +27,12 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
-SetupIconFile={#Root}\icono\ig_gris.ico
+SetupIconFile={#Root}\icono\followlog.ico
 WizardStyle=modern
 Compression=lzma2/ultra
 SolidCompression=yes
 OutputDir={#Root}\build\instalador
-OutputBaseFilename=IGTracker-Setup-{#AppVersion}
+OutputBaseFilename=FollowLog-Setup-{#AppVersion}
 ; si la app esta abierta: en silencio (actualizacion/desinstalacion desde la app) espera a que se cierre;
 ; con ventanas, pide cerrarla. Se hace en [Code] y no con AppMutex, porque AppMutex en modo silencioso
 ; cancela la instalacion si la app aun no ha terminado de cerrarse (fallo de la v1.0.0).
@@ -48,7 +48,15 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear un acceso directo en el &escritorio"; GroupDescription: "Accesos directos:"
 
 [Files]
-Source: "{#Root}\build\dist\IGTracker\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Root}\build\dist\FollowLog\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; restos del nombre antiguo (IG Tracker): el programa y sus accesos directos
+Type: files; Name: "{app}\IGTracker.exe"
+Type: files; Name: "{autodesktop}\IG Tracker.lnk"
+Type: files; Name: "{userdesktop}\IG Tracker.lnk"
+Type: filesandordirs; Name: "{autoprograms}\IG Tracker"
+Type: filesandordirs; Name: "{userprograms}\IG Tracker"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -56,7 +64,7 @@ Name: "{group}\Desinstalar {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-; instalacion normal: casilla "Abrir IG Tracker" al terminar
+; instalacion normal: casilla "Abrir FollowLog" al terminar
 Filename: "{app}\{#AppExe}"; Description: "Abrir {#AppName}"; Flags: nowait postinstall skipifsilent
 ; actualizacion automatica (silenciosa): vuelve a abrir la app sola
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
@@ -85,7 +93,7 @@ function AskToCloseApp(): Boolean;
 begin
   Result := True;
   while CheckForMutexes(AppMutexName) do
-    if MsgBox('IG Tracker está abierto. Ciérralo y pulsa Aceptar para continuar.', mbInformation, MB_OKCANCEL) = IDCANCEL then
+    if MsgBox('FollowLog está abierto. Ciérralo y pulsa Aceptar para continuar.', mbInformation, MB_OKCANCEL) = IDCANCEL then
     begin
       Result := False;
       Exit;

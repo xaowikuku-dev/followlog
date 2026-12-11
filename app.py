@@ -1,4 +1,4 @@
-"""IG Tracker - app de escritorio para seguir tus seguidores de Instagram.
+"""FollowLog (antes IG Tracker) - app de escritorio para seguir tus seguidores de Instagram.
 
 Dos formas de hacer un track:
   * Automatica: abre Instagram dentro de la app, inicias sesion tu mismo y la app
@@ -37,8 +37,11 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.1.0"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
+# nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
+# pueden llegar con cualquiera de los dos
+UPDATE_REPOS_OK = ("xaowikuku-dev/ig-tracker", "xaowikuku-dev/followlog")
 # contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
 # Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
 COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or "https://ig-tracker-contador.willig.workers.dev"
@@ -262,7 +265,7 @@ def save_snapshot(people, origin, kind="followers", now=None):
     now = now or datetime.now()
     fname = f"{PREFIX[kind]}_{now.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
     lines = [
-        f"# IG Tracker - respaldo de {TITLE[kind]}",
+        f"# FollowLog - respaldo de {TITLE[kind]}",
         "# formato: 3",
         f"# fecha: {now.strftime('%Y-%m-%d %H:%M:%S')}",
         f"# origen: {clean(origin)}",
@@ -679,7 +682,7 @@ class InstagramSession:
                 time.sleep(1.5)
                 return
             log(f"La página {url} no terminó de cargar (intento {attempt})")
-        raise TrackError("La página de Instagram se quedó cargando. Cierra IG Tracker, vuelve a abrirlo "
+        raise TrackError("La página de Instagram se quedó cargando. Cierra FollowLog, vuelve a abrirlo "
                          "y pulsa Track otra vez.")
 
     def _user_id(self):
@@ -826,7 +829,7 @@ class InstagramSession:
                 pass
             self.win, self.closed = None, True
             raise TrackError("La ventana de Instagram no llegó a abrirse (no es tu internet). "
-                             "Cierra IG Tracker por completo, vuelve a abrirlo y pulsa Track otra vez.")
+                             "Cierra FollowLog por completo, vuelve a abrirlo y pulsa Track otra vez.")
         log(f"Instagram cargó en {time.time() - t0:.1f} s")
         time.sleep(1.5)
 
@@ -1131,7 +1134,8 @@ class Api:
         info = getattr(self, "_update", None)
         if not FROZEN:
             return {"ok": False, "error": "Esta copia es la de desarrollo: solo la versión instalada se actualiza sola."}
-        if not info or not str(info.get("url", "")).startswith(f"https://github.com/{UPDATE_REPO}/releases/download/"):
+        url = str((info or {}).get("url", ""))
+        if not info or not any(url.startswith(f"https://github.com/{r}/releases/download/") for r in UPDATE_REPOS_OK):
             return {"ok": False, "error": "No hay ninguna actualización preparada."}
         if self._busy:
             return {"ok": False, "error": "Hay un track en marcha: actualiza cuando termine."}
@@ -1146,7 +1150,7 @@ class Api:
         import hashlib
         import subprocess
         import tempfile
-        dest = os.path.join(tempfile.gettempdir(), f"IGTracker-Setup-{info['version']}.exe")
+        dest = os.path.join(tempfile.gettempdir(), f"FollowLog-Setup-{info['version']}.exe")
         try:
             h, got, last = hashlib.sha256(), 0, 0
             req = urllib.request.Request(info["url"], headers={"User-Agent": "IGTracker"})
@@ -1476,8 +1480,8 @@ def clear_ui_cache():
 def main():
     if already_running():
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, "IG Tracker ya está abierto.\nBúscalo en la barra de tareas.",
-                                         "IG Tracker", 0x40)
+        ctypes.windll.user32.MessageBoxW(None, "FollowLog ya está abierto.\nBúscalo en la barra de tareas.",
+                                         "FollowLog", 0x40)
         return
     migrate_legacy_data()
     clear_ui_cache()
@@ -1501,7 +1505,7 @@ def main():
         y = max(0, area.top + (area.bottom - area.top - height) // 2)
     except Exception:  # noqa: BLE001
         pass
-    window = webview.create_window("IG Tracker", UI_FILE, js_api=api, width=width, height=height,
+    window = webview.create_window("FollowLog", UI_FILE, js_api=api, width=width, height=height,
                                    x=x, y=y, resizable=False, maximized=False, fullscreen=False,
                                    background_color="#141416")
     api._window = window

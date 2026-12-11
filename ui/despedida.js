@@ -14,7 +14,7 @@
     const avail = sum.items.filter(i => i.exists);
     const sel = new Set();
     const d = showDialog(`<div class="wico">${uninstall ? '💔' : '🗑'}</div>
-      <h3>${uninstall ? 'Desinstalar IG Tracker' : 'Borrar datos'}</h3>
+      <h3>${uninstall ? 'Desinstalar FollowLog' : 'Borrar datos'}</h3>
       <p>${uninstall ? 'Marca también los datos que quieras borrar. Lo que no marques se queda en tu PC por si vuelves.'
                      : 'Marca lo que quieres borrar. <b style="color:var(--bad)">No se puede deshacer.</b>'}</p>
       <div class="wlist">
@@ -72,7 +72,7 @@
     fw.innerHTML = `<div class="rain">${Array.from({length: 46}, () =>
         `<i style="left:${Math.random() * 100}%;height:${40 + Math.random() * 90}px;animation-duration:${.9 + Math.random() * 1.4}s;animation-delay:${-Math.random() * 2}s"></i>`).join('')}</div>
       <div class="stage"><div class="logo beat"><div class="half l"></div><div class="half r"></div></div>
-        <div class="line"></div><div class="stars"></div><div class="end">IG Tracker</div></div>
+        <div class="line"></div><div class="stars"></div><div class="end">FollowLog</div></div>
       <button class="stay">¡Espera, me quedo!<small>todavía estás a tiempo</small></button>`;
     document.body.appendChild(fw);
     requestAnimationFrame(() => requestAnimationFrame(() => fw.classList.add('show')));

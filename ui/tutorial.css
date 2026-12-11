@@ -86,7 +86,7 @@ body.tut-on .user .more{opacity:1}          /* en el tutorial los ⋯ se ven sie
   transition:transform .55s cubic-bezier(.3,1.4,.5,1), opacity .35s}
 .tut-card.show{transform:translate(-50%,-50%) scale(1);opacity:1}
 .tut-card .logo2{width:64px;height:64px;margin:0 auto 16px;border-radius:18px;border:2.5px solid #d4d4d8;display:grid;place-items:center;animation:tutFloat 3s ease-in-out infinite}
-.tut-card .logo2::after{content:"";width:22px;height:22px;border:2.5px solid #d4d4d8;border-radius:50%}
+.tut-card .logo2::after{content:"";width:36px;height:36px;background:#d4d4d8;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 350 350'%3E%3Cg transform='translate(16 16)'%3E%3Ccircle cx='222' cy='222' r='112' fill='none' stroke='%23000' stroke-width='34'/%3E%3Cpath d='M305 305L392 392' stroke='%23000' stroke-width='46' stroke-linecap='round'/%3E%3Ccircle cx='222' cy='186' r='36'/%3E%3Cpath d='M152 292C152 244 186 230 222 230C258 230 292 244 292 292Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 350 350'%3E%3Cg transform='translate(16 16)'%3E%3Ccircle cx='222' cy='222' r='112' fill='none' stroke='%23000' stroke-width='34'/%3E%3Cpath d='M305 305L392 392' stroke='%23000' stroke-width='46' stroke-linecap='round'/%3E%3Ccircle cx='222' cy='186' r='36'/%3E%3Cpath d='M152 292C152 244 186 230 222 230C258 230 292 244 292 292Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
 @keyframes tutFloat{50%{transform:translateY(-6px)}}
 .tut-card h2{font-size:25px;margin-bottom:8px}
 .tut-card p{color:rgba(255,255,255,.78);font-size:14.5px;line-height:1.55}

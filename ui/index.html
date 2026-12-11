@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>IG Tracker</title>
+<title>FollowLog</title>
 <style>
   :root{
     --bg:#141416; --panel:#1b1b1e; --panel2:#222226; --line:#2d2d32; --line2:#3a3a40;
@@ -30,7 +30,7 @@
   header{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:1px solid var(--line)}
   .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
   .logo i{width:28px;height:28px;border-radius:8px;border:2px solid var(--main);display:grid;place-items:center}
-  .logo i::after{content:"";width:10px;height:10px;border:2px solid var(--main);border-radius:50%}
+  .logo i::after{content:"";width:17px;height:17px;background:var(--main);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 350 350'%3E%3Cg transform='translate(16 16)'%3E%3Ccircle cx='222' cy='222' r='112' fill='none' stroke='%23000' stroke-width='34'/%3E%3Cpath d='M305 305L392 392' stroke='%23000' stroke-width='46' stroke-linecap='round'/%3E%3Ccircle cx='222' cy='186' r='36'/%3E%3Cpath d='M152 292C152 244 186 230 222 230C258 230 292 244 292 292Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 350 350'%3E%3Cg transform='translate(16 16)'%3E%3Ccircle cx='222' cy='222' r='112' fill='none' stroke='%23000' stroke-width='34'/%3E%3Cpath d='M305 305L392 392' stroke='%23000' stroke-width='46' stroke-linecap='round'/%3E%3Ccircle cx='222' cy='186' r='36'/%3E%3Cpath d='M152 292C152 244 186 230 222 230C258 230 292 244 292 292Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}   /* lupa: logo de FollowLog */
   nav{position:relative;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;margin-left:auto}
   nav button{position:relative;z-index:1;background:none;border:0;color:var(--mut);font-weight:600;font-size:13.5px;padding:7px 16px;border-radius:8px;cursor:pointer;transition:color .25s}
   nav button.on{color:var(--txt)}
@@ -378,7 +378,7 @@
 <body>
 <div class="app">
   <header>
-    <div class="logo"><i></i>IG Tracker</div>
+    <div class="logo"><i></i>FollowLog</div>
     <div class="live" id="live" hidden title=""><span class="ldot"></span><span id="liveText"></span></div>
     <nav>
       <div class="pill" id="pill"></div>
@@ -387,7 +387,7 @@
       <button data-tab="relations">Relaciones</button>
       <button data-tab="changes">Cambios<span class="badge" id="chBadge" hidden></span></button>
     </nav>
-    <button class="support" id="supportBtn" title="Apoyar IG Tracker"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg>Apoyar</button>
+    <button class="support" id="supportBtn" title="Apoyar FollowLog"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg>Apoyar</button>
     <button class="gear" id="gearBtn" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </header>
 
@@ -791,7 +791,7 @@ async function updateFlow(demo=false, auto=false){
       const mbs = n => (n / 1e6).toFixed(1).replace('.', ',');
       window.onUpdateEvent = (kind, p)=>{
         if(kind === 'progress' && p.total){ bar.style.width = (p.got / p.total * 100).toFixed(1) + '%'; mb.textContent = `${mbs(p.got)} de ${mbs(p.total)} MB`; }
-        if(kind === 'installing') showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>Instalando la v${esc(info.version)}. IG Tracker se abrirá de nuevo en un momento.</p>`);
+        if(kind === 'installing') showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>Instalando la v${esc(info.version)}. FollowLog se abrirá de nuevo en un momento.</p>`);
         if(kind === 'error'){ closeDialog(); pendingUpdate = info; setVersionLabel(); toast(p.error, true, true); }
       };
       const r = await pywebview.api.start_update();
@@ -804,7 +804,7 @@ async function updateFlow(demo=false, auto=false){
       mb.textContent = `${got.toFixed(1).replace('.', ',')} de ${info.sizeMB.toLocaleString('es')} MB`;
     }
     d2.querySelector('p').textContent = 'Instalando…'; await sleep(900);
-    showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>IG Tracker se abrirá de nuevo en un momento.</p>${tag}`);
+    showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>FollowLog se abrirá de nuevo en un momento.</p>${tag}`);
     await sleep(1300);
     if(!demo) return;   // en la version real, aqui se cierra la app y la abre el instalador
     closeDialog(); document.querySelector('.app').classList.add('restarting'); $('#ver').style.opacity = 0;
@@ -1309,7 +1309,7 @@ function renderSettings(){
     <h5 class="dz-title">Zona de peligro</h5>
     <div class="dz">
       <div class="row"><div class="lbl"><b>Borrar datos</b><small>Elige qué borrar: tracks, fotos, etiquetas, registro…</small></div><button class="sbtn danger" data-act="wipe">Borrar…</button></div>
-      <div class="row"><div class="lbl"><b>Desinstalar IG Tracker</b><small>Quita la app de este PC</small></div><button class="sbtn danger" data-act="uninstall">Desinstalar…</button></div>
+      <div class="row"><div class="lbl"><b>Desinstalar FollowLog</b><small>Quita la app de este PC</small></div><button class="sbtn danger" data-act="uninstall">Desinstalar…</button></div>
     </div>
     <p class="foot">Los ajustes se guardan solos y se mantienen al volver a abrir la app.</p>
   </div>`;
@@ -1331,8 +1331,8 @@ $('#gearBtn').onclick = openSettings;
 /* ---------- apoyar: por ahora solo la ventana, sin enlaces ---------- */
 $('#supportBtn').onclick = ()=>{
   const d = showDialog(`<div class="heart"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg></div>
-    <h3>Apoya IG Tracker</h3>
-    <p>IG Tracker es gratis. Si te resulta útil y quieres ayudar a que siga mejorando, pronto podrás apoyarlo desde aquí.</p>
+    <h3>Apoya FollowLog</h3>
+    <p>FollowLog es gratis. Si te resulta útil y quieres ayudar a que siga mejorando, pronto podrás apoyarlo desde aquí.</p>
     <span class="soon">Próximamente</span>
     <div class="acts"><button class="btn" data-a="ok">Entendido</button></div>`,
     {Escape: closeDialog, Enter: closeDialog}, {glass: true});
@@ -1352,7 +1352,7 @@ async function updateLive(){
     const r = await pywebview.api.get_live_count();
     if(!r) return;
     $('#liveText').innerHTML = r.online ? `Trackeos totales en la App <b>${num(r.count)}</b>` : `Trackeos en este PC <b>${num(r.count)}</b>`;
-    $('#live').title = r.online ? 'Tracks hechos con IG Tracker por todas las personas que la usan' : 'Tracks guardados en este PC';
+    $('#live').title = r.online ? 'Tracks hechos con FollowLog por todas las personas que la usan' : 'Tracks guardados en este PC';
     $('#live').hidden = false;
   } catch(e) {}
 }

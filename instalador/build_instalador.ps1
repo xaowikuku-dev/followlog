@@ -1,14 +1,14 @@
-# Crea IGTracker.exe (PyInstaller) y el instalador IGTracker-Setup-<version>.exe (Inno Setup).
+# Crea FollowLog.exe (PyInstaller) y el instalador FollowLog-Setup-<version>.exe (Inno Setup).
 # Uso:  powershell -ExecutionPolicy Bypass -File instalador\build_instalador.ps1
 # La version se lee de APP_VERSION en app.py. El resultado queda en build\instalador\.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $version = (Select-String -Path "$root\app.py" -Pattern '^APP_VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-Write-Host "IG Tracker v$version"
+Write-Host "FollowLog v$version"
 
-# 1) app -> carpeta con IGTracker.exe (la interfaz y los iconos van dentro; los datos del usuario NO)
+# 1) app -> carpeta con FollowLog.exe (la interfaz y los iconos van dentro; los datos del usuario NO)
 $work = Join-Path $env:TEMP 'igtracker-pyi'
-python -m PyInstaller --noconfirm --clean --windowed --name IGTracker --icon "$root\icono\ig_gris.ico" `
+python -m PyInstaller --noconfirm --clean --windowed --name FollowLog --icon "$root\icono\followlog.ico" `
   --add-data "$root\ui;ui" --add-data "$root\icono;icono" --exclude-module tkinter --exclude-module unittest `
   --distpath "$root\build\dist" --workpath $work --specpath "$root\build" "$root\app.py"
 if ($LASTEXITCODE) { throw "PyInstaller falló" }
@@ -20,7 +20,7 @@ if (-not $iscc) { throw "No se encontró Inno Setup (winget install JRSoftware.I
 & $iscc /Q "/DAppVersion=$version" "$PSScriptRoot\IGTracker.iss"
 if ($LASTEXITCODE) { throw "Inno Setup falló" }
 
-$out = "$root\build\instalador\IGTracker-Setup-$version.exe"
+$out = "$root\build\instalador\FollowLog-Setup-$version.exe"
 $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
 Write-Host "Instalador: $out ($([math]::Round((Get-Item $out).Length/1MB,1)) MB)"
 Write-Host "SHA256: $hash"

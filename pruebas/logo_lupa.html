@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Logo lupa</title>
+<style>
+  body{margin:0;background:#141417;font-family:Segoe UI,system-ui,sans-serif;color:#eee}
+  .wrap{display:flex;gap:56px;justify-content:center;align-items:flex-end;padding:40px 30px 34px}
+  .it{text-align:center} .it p{margin:14px 0 0;font-size:15px;color:#bbb}
+  svg{display:block}
+  .small{display:flex;gap:18px;justify-content:center;margin-top:10px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#feda75"/><stop offset=".3" stop-color="#fa7e1e"/>
+      <stop offset=".6" stop-color="#d62976"/><stop offset="1" stop-color="#7a4bd1"/>
+    </linearGradient>
+    <linearGradient id="gg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2c31"/><stop offset="1" stop-color="#1c1c20"/>
+    </linearGradient>
+    <!-- lupa: aro + mango; dentro, una persona y una flecha de seguimiento -->
+    <g id="lupa" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="222" cy="222" r="112" stroke-width="34"/>
+      <path d="M305 305 L392 392" stroke-width="46"/>
+      <circle cx="222" cy="186" r="36" fill="currentColor" stroke="none"/>
+      <path d="M152 292 C152 244 186 230 222 230 C258 230 292 244 292 292 Z" fill="currentColor" stroke="none"/>
+    </g>
+  </defs>
+</svg>
+<div class="wrap">
+  <div class="it">
+    <svg width="260" height="260" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gg)"/>
+      <use href="#lupa" stroke="#e8e8ea" color="#e8e8ea" transform="translate(16 16)"/></svg>
+    <p>Gris (como el de ahora)</p>
+  </div>
+  <div class="it">
+    <svg width="260" height="260" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gc)"/>
+      <use href="#lupa" stroke="#fff" color="#fff" transform="translate(16 16)"/></svg>
+    <p>Color (degradado)</p>
+  </div>
+</div>
+<div class="small">
+  <svg width="48" height="48" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gg)"/><use href="#lupa" stroke="#e8e8ea" color="#e8e8ea" transform="translate(16 16)"/></svg>
+  <svg width="32" height="32" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gg)"/><use href="#lupa" stroke="#e8e8ea" color="#e8e8ea" transform="translate(16 16)"/></svg>
+  <svg width="48" height="48" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gc)"/><use href="#lupa" stroke="#fff" color="#fff" transform="translate(16 16)"/></svg>
+  <svg width="32" height="32" viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="118" fill="url(#gc)"/><use href="#lupa" stroke="#fff" color="#fff" transform="translate(16 16)"/></svg>
+</div>
+</body></html>
