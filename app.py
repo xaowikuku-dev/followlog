@@ -39,8 +39,8 @@ UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
 APP_VERSION = "1.0.0"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
-# contador online de "personas que abrieron la app hoy" (Cloudflare Worker, carpeta contador/).
-# Sin URL (o si el usuario lo desactiva en Ajustes) se cuentan solo las aperturas de este PC.
+# contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
+# Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
 COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or None
 WINDOW_SIZE = (1311, 784)   # tamaño fijo de la ventana principal (px a escala 100 % de Windows)
 COOLDOWN_DAYS = 3
@@ -575,17 +575,41 @@ def anon_id():
 
 
 def counter_call(path, body=None):
-    """Llama al contador online. Devuelve el numero de personas de hoy, o None si falla (sin internet...)."""
+    """Llama al contador online. Devuelve el total de tracks de la app, o None si falla (sin internet...)."""
     try:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(COUNTER_URL.rstrip("/") + path, data=data, method="POST" if data else "GET",
                                      headers={"Content-Type": "application/json", "User-Agent": f"IGTracker/{APP_VERSION}"})
         with urllib.request.urlopen(req, timeout=6) as r:
-            n = json.loads(r.read().decode()).get("count")
+            n = json.loads(r.read().decode()).get("total")
         return int(n) if isinstance(n, int) and n >= 0 else None
     except Exception as e:  # noqa: BLE001 - el contador nunca debe molestar
         log(f"Contador online no disponible: {e}")
         return None
+
+
+_counter_lock = threading.Lock()
+
+
+def counter_flush():
+    """Envia al contador los tracks pendientes (si no habia internet, se guardan y se envian la proxima vez)."""
+    with _counter_lock:
+        pending = int(load_config().get("pendingTracks") or 0)
+        if pending <= 0 or not counter_enabled():
+            return None
+        n = counter_call("/track", {"id": anon_id(), "v": APP_VERSION, "n": pending})
+        if n is not None:
+            save_config(pendingTracks=0)
+        return n
+
+
+def counter_add_track():
+    """Suma un track hecho en este PC al contador online, en segundo plano. Apagado en Ajustes: no envia nada."""
+    if not counter_enabled():
+        return
+    with _counter_lock:
+        save_config(pendingTracks=min(3, int(load_config().get("pendingTracks") or 0) + 1))
+    threading.Thread(target=counter_flush, daemon=True).start()
 
 
 def import_result(fname):
@@ -897,6 +921,8 @@ class Api:
             else:
                 result = {"ok": True, "followingOnly": True, "state": build_state()}
             log(f"Track OK (modo {mode})")
+            if mode == "all":
+                counter_add_track()
         except TrackError as e:
             result = {"ok": False, "error": str(e)}
             log(f"ERROR: {e}")
@@ -957,6 +983,7 @@ class Api:
             if following:
                 save_snapshot(_fill(following, known_g), origin, "following", now)
             log(f"Zip importado como track ({origin}): {len(followers)} seguidores, {len(following)} seguidos")
+            counter_add_track()
             close_info = apply_close_friends(close) if close is not None else None
             result = import_result(fname)
             result["close"] = close_info
@@ -1009,19 +1036,15 @@ class Api:
 
     # ---- indicador de aperturas de hoy
     def get_live_count(self):
-        """Personas que abrieron la app hoy (online) o, sin contador, aperturas de hoy en este PC.
-        La primera vez en cada sesion avisa "+1" (solo un id anonimo y la version); despues solo consulta."""
+        """Trackeos totales en la App (online) o, sin contador, tracks guardados en este PC.
+        Antes de consultar, envia los tracks que quedaron pendientes por falta de internet."""
         if counter_enabled():
-            today = datetime.now().strftime("%Y-%m-%d")
-            if getattr(self, "_pinged", None) != today:
-                n = counter_call("/ping", {"id": anon_id(), "v": APP_VERSION})
-                if n is not None:
-                    self._pinged = today
-            else:
+            n = counter_flush()
+            if n is None:
                 n = counter_call("/count")
             if n is not None:
                 return {"online": True, "count": n}
-        return {"online": False, "count": opens_today(), "available": bool(COUNTER_URL)}
+        return {"online": False, "count": len(list_snapshots("followers")), "available": bool(COUNTER_URL)}
 
     # ---- actualizaciones
     def check_update(self):

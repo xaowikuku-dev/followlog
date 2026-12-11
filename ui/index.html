@@ -818,6 +818,7 @@ const lastDiff = () => state.diffs[0] && state.history[0] && state.diffs[0].file
 const lastFDiff = () => state.history[0] ? state.followingDiffs.find(d=>d.ts===state.history[0].ts) || null : null;
 
 function applyState(s){
+  clearTimeout(window._liveT); window._liveT = setTimeout(()=>updateLive(), 1500);   // contador junto al logo, tras cada track
   state = s;
   const last = lastDiff();
   newSet = new Set(last ? last.added.map(keyOf) : []);
@@ -1245,7 +1246,7 @@ function renderSettings(){
       <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
     <div class="row"><div class="lbl"><b>Preguntar antes de abrir un perfil</b><small>Evita abrir el navegador sin querer</small></div>
       <button class="switch${ui.confirmOpen!==false?' on':''}" data-toggle="confirmOpen" aria-label="Preguntar antes de abrir un perfil"></button></div>
-    <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tu apertura a "Personas que abrieron la App hoy". Solo envía un número al azar, nada de tu cuenta</small></div>
+    <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tus tracks a "Trackeos totales en la App". Solo envía un número al azar, nada de tu cuenta</small></div>
       <button class="switch${ui.onlineCounter!==false?' on':''}" data-toggle="onlineCounter" aria-label="Contador online"></button></div>
 
     <h5>Información</h5>
@@ -1292,17 +1293,17 @@ $('#supportBtn').onclick = ()=>{
 window.addEventListener('pywebviewready', async ()=>{
   const s = await pywebview.api.get_state();
   if(!PREVIEW_FIT && s.fit) fitFactor = s.fit;   // el tamaño con el que se abrio, para no parpadear
-  applyState(s); fitToScreen(); updateLive();
+  applyState(s); fitToScreen();
   if(s.updatesConfigured && s.tutorialDone) setTimeout(()=>updateFlow(false, true), 1500);
 });
 
-/* indicador de aperturas de hoy: personas (con contador online) o aperturas en este PC (sin el) */
+/* indicador junto al logo: trackeos totales de la app (contador online) o tracks de este PC (sin el) */
 async function updateLive(){
   try {
     const r = await pywebview.api.get_live_count();
     if(!r) return;
-    $('#liveText').innerHTML = r.online ? `Personas que abrieron la App hoy <b>${num(r.count)}</b>` : `Aperturas hoy en este PC <b>${num(r.count)}</b>`;
-    $('#live').title = r.online ? 'Número de personas que han abierto IG Tracker hoy' : 'Veces que se ha abierto IG Tracker hoy en este PC';
+    $('#liveText').innerHTML = r.online ? `Trackeos totales en la App <b>${num(r.count)}</b>` : `Trackeos en este PC <b>${num(r.count)}</b>`;
+    $('#live').title = r.online ? 'Tracks hechos con IG Tracker por todas las personas que la usan' : 'Tracks guardados en este PC';
     $('#live').hidden = false;
   } catch(e) {}
 }

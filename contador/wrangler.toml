@@ -4,7 +4,8 @@ compatibility_date = "2026-12-01"
 
 [vars]
 TZ_OFFSET_HOURS = "-5"   # dia de Peru
-MAX_PER_IP = "5"         # personas nuevas por IP y dia
+MAX_PER_ID = "3"         # tracks por instalacion y dia
+MAX_PER_IP = "10"        # tracks por IP y dia
 KEEP_DAYS = "7"          # se borra lo de hace mas de 7 dias
 # IP_SALT va como secreto: npx wrangler secret put IP_SALT
 
