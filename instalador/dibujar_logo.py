@@ -1,5 +1,5 @@
-"""Dibuja el logo de FollowLog (lupa con persona, gris) y genera .png y .ico."""
 """Dibuja el logo de FollowLog (lupa con persona, gris) y genera .png y .ico. Uso: python instalador\dibujar_logo.py icono\followlog"""
+import sys
 from PIL import Image, ImageDraw
 out = sys.argv[1]
 S = 2048; k = S / 512
