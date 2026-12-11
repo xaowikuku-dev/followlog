@@ -1,0 +1,11 @@
+name = "followlog"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# misma base de datos que el contador de la app (la pagina solo la lee)
+[[d1_databases]]
+binding = "DB"
+database_name = "ig-tracker-contador"
+database_id = "ad79ac11-de10-4a69-969a-8327ba973697"

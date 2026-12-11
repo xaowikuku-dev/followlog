@@ -1,0 +1,193 @@
+/**
+ * Pagina de descarga de FollowLog (Cloudflare Worker).
+ *
+ *   GET /           -> la pagina
+ *   GET /api/info   -> {version, downloadUrl, releases: [{version, date, notes}], total, people}
+ *   GET /descargar  -> redirige al instalador de la ultima version
+ *
+ * Las versiones se leen de GitHub (con cache de 10 min) y los contadores de la misma base de datos D1
+ * que usa el contador de la app (solo lectura).
+ */
+const REPO = "xaowikuku-dev/followlog";
+const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download/FollowLog-Setup.exe`;
+const CACHE_SECONDS = 600;
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra },
+  });
+}
+
+function notesOf(body) {
+  const notes = String(body || "").split(/\r?\n/).map((l) => l.trim())
+    .filter((l) => l.startsWith("- ") || l.startsWith("* ")).map((l) => l.slice(2).trim());
+  return notes.length ? notes.slice(0, 8) : ["Mejoras y correcciones"];
+}
+
+function ver(v) {
+  return (String(v).match(/\d+/g) || []).slice(0, 3).map(Number).concat([0, 0, 0]).slice(0, 3);
+}
+
+async function releases(ctx) {
+  const cache = caches.default;
+  const key = new Request("https://followlog.cache/releases");
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+    headers: { "accept": "application/vnd.github+json", "user-agent": "FollowLog-pagina" },
+  });
+  if (!r.ok) return [];
+  const list = (await r.json())
+    .filter((x) => !x.draft && !x.prerelease)
+    .map((x) => ({ version: String(x.tag_name || "").replace(/^v/i, ""), date: x.published_at || x.created_at, notes: notesOf(x.body) }))
+    .sort((a, b) => { const [x, y] = [ver(a.version), ver(b.version)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; });
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(list), {
+    headers: { "content-type": "application/json", "cache-control": `max-age=${CACHE_SECONDS}` },
+  })));
+  return list;
+}
+
+async function counters(env) {
+  try {
+    const rows = await env.DB.prepare("SELECT k, n FROM totals").all();
+    const t = Object.fromEntries((rows.results || []).map((r) => [r.k, r.n]));
+    return { total: t.tracks || 0, people: t.people || 0 };
+  } catch {
+    return { total: null, people: null };
+  }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/descargar") return Response.redirect(DOWNLOAD, 302);
+    if (pathname === "/api/info") {
+      const [list, cnt] = await Promise.all([releases(ctx).catch(() => []), counters(env)]);
+      return json({ version: list[0]?.version || null, downloadUrl: DOWNLOAD, releases: list, ...cnt });
+    }
+    if (pathname === "/" || pathname === "/index.html") {
+      return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "max-age=300" } });
+    }
+    return new Response("No encontrado", { status: 404 });
+  },
+};
+
+const LUPA = `<svg viewBox="100 100 350 350" aria-hidden="true"><g transform="translate(16 16)" fill="currentColor">
+  <circle cx="222" cy="222" r="112" fill="none" stroke="currentColor" stroke-width="34"/>
+  <path d="M305 305L392 392" stroke="currentColor" stroke-width="46" stroke-linecap="round"/>
+  <circle cx="222" cy="186" r="36"/><path d="M152 292C152 244 186 230 222 230C258 230 292 244 292 292Z"/></g></svg>`;
+
+const PAGE = `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FollowLog · Descargar</title>
+<meta name="description" content="FollowLog: el registro de tus seguidores de Instagram. Gratis, de código abierto y con tus datos en tu PC.">
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='20' y='20' width='472' height='472' rx='118' fill='#232327'/><g color='#e8e8ea'>${LUPA.replace('<svg viewBox="100 100 350 350" aria-hidden="true">', "<svg x='80' y='80' width='352' height='352' viewBox='100 100 350 350'>")}</g></svg>`)}">
+<style>
+  :root{--bg:#141416;--panel:#1b1b1e;--panel2:#222226;--line:#2d2d32;--line2:#3a3a40;--txt:#ececef;--mut:#8c8c95;--main:#a1a1aa;--main-hi:#e4e4e7;--ok:#6fcf97;--info:#9db4cf}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;min-height:100vh}
+  a{color:inherit}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 22px 60px}
+  header{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+  .lg{width:30px;height:30px;border-radius:8px;border:2px solid var(--main);display:grid;place-items:center;color:var(--main)}
+  .lg svg{width:18px;height:18px}
+  header .gh{margin-left:auto;font-weight:600;font-size:13px;color:var(--mut);text-decoration:none;padding:7px 13px;border:1px solid var(--line2);border-radius:10px}
+  header .gh:hover{color:var(--txt);border-color:var(--main)}
+  .hero{text-align:center;padding:54px 0 26px;animation:pop .5s}
+  .big{width:112px;height:112px;margin:0 auto;border-radius:28px;background:linear-gradient(#2c2c31,#1c1c20);display:grid;place-items:center;color:#e8e8ea;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .big svg{width:70px;height:70px}
+  h1{font-size:40px;letter-spacing:-.5px;margin-top:22px}
+  .tag{color:var(--mut);font-size:17px;margin-top:6px}
+  .btn{display:inline-flex;align-items:center;gap:10px;margin-top:28px;padding:15px 30px;border-radius:14px;background:var(--main-hi);color:#141416;font-weight:700;font-size:16px;text-decoration:none;transition:transform .15s, box-shadow .2s}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(228,228,231,.15)}
+  .btn svg{width:18px;height:18px}
+  .meta{margin-top:12px;color:var(--mut);font-size:13px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+  .stat{padding:18px 22px;animation:pop .5s backwards}
+  .stat small{color:var(--mut);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+  .stat b{display:block;font-size:30px;margin-top:4px;font-variant-numeric:tabular-nums}
+  .dot{width:8px;height:8px;border-radius:50%;background:#3ddc84;animation:blink 1.6s ease-in-out infinite}
+  h2{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:34px 0 10px}
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .feat{padding:16px 18px;font-size:13.5px;color:var(--mut)} .feat b{display:block;color:var(--txt);font-size:14.5px;margin-bottom:3px}
+  .hist{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:2px 2px 12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+  .hist::-webkit-scrollbar{height:6px} .hist::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px}
+  .hcard{flex:0 0 250px;scroll-snap-align:start;padding:14px 16px;background:var(--panel2);animation:pop .4s backwards}
+  .hcard.cur{border-color:color-mix(in srgb, var(--ok) 55%, var(--line))}
+  .hv{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+  .hb{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:20px;background:color-mix(in srgb, var(--ok) 16%, var(--panel));color:var(--ok)}
+  .hd{font-size:12px;color:var(--mut);margin:2px 0 8px}
+  .hcard ul{list-style:none;font-size:13px} .hcard li{padding:2px 0 2px 14px;position:relative}
+  .hcard li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--main)}
+  .note{padding:16px 18px;font-size:13.5px;color:var(--mut);line-height:1.6} .note b{color:var(--txt)}
+  footer{margin-top:40px;text-align:center;color:var(--mut);font-size:12.5px;line-height:1.7}
+  @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
+  @keyframes blink{50%{opacity:.35}}
+  @media (max-width:680px){h1{font-size:32px}.feats{grid-template-columns:1fr}.stats{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span class="lg">${LUPA}</span>FollowLog<a class="gh" href="https://github.com/${REPO}" target="_blank" rel="noopener">Código abierto en GitHub</a></header>
+
+  <section class="hero">
+    <div class="big">${LUPA}</div>
+    <h1>FollowLog</h1>
+    <p class="tag">El registro de tus seguidores de Instagram: quién te siguió, quién se fue y quién cambió de @.</p>
+    <a class="btn" id="dl" href="${DOWNLOAD}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga la última versión</a>
+    <p class="meta" id="meta">Gratis · Windows 10 y 11 (64 bits) · Pronto en celular</p>
+  </section>
+
+  <div class="stats">
+    <div class="card stat"><small><span class="dot"></span>Trackeos usados</small><b id="sTotal">—</b></div>
+    <div class="card stat" style="animation-delay:80ms"><small><span class="dot"></span>Cuentas trackeadas</small><b id="sPeople">—</b></div>
+  </div>
+
+  <h2>Qué trae</h2>
+  <div class="feats">
+    <div class="card feat"><b>Historial y gráficos</b>Compara cada track con el anterior y ve cómo cambia tu cuenta con el tiempo.</div>
+    <div class="card feat"><b>Fotos y verificados</b>Tarjetas con foto, nombre, @ y check azul. Etiquetas como Círculo íntimo, Familia o Pareja.</div>
+    <div class="card feat"><b>Sin contraseña con el .zip</b>Usa el .zip oficial de Instagram. Tus datos se quedan en tu PC.</div>
+  </div>
+
+  <h2>Historial de actualizaciones</h2>
+  <div class="hist" id="hist"><div class="card hcard"><div class="hd">Cargando…</div></div></div>
+
+  <h2>Al instalar</h2>
+  <div class="card note">Windows puede mostrar <b>«Windows protegió su PC»</b> porque la app es nueva y no tiene una firma digital de pago. Pulsa <b>«Más información» → «Ejecutar de todas formas»</b>. Solo sale la primera vez. El código es abierto: cualquiera puede revisarlo en GitHub. No necesita permisos de administrador y se actualiza sola.</div>
+
+  <footer>FollowLog es un proyecto personal e independiente, no afiliado a Instagram ni a Meta. Instagram es una marca de Meta.<br>
+    <a href="https://github.com/${REPO}" target="_blank" rel="noopener">github.com/${REPO}</a></footer>
+</div>
+<script>
+const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = n => Number(n).toLocaleString('es-PE');
+const fecha = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(); };
+function countUp(el, to){
+  if(to === null || to === undefined) return;
+  const t0 = performance.now(), dur = 900;
+  const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = num(Math.round(to * (1 - Math.pow(1 - k, 3)))); if(k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+const hist = document.getElementById('hist');
+hist.addEventListener('wheel', e => { if(Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); hist.scrollBy({left: e.deltaY > 0 ? 260 : -260}); } }, {passive: false});
+fetch('/api/info').then(r => r.json()).then(d => {
+  countUp(document.getElementById('sTotal'), d.total);
+  countUp(document.getElementById('sPeople'), d.people);
+  if(d.version) document.getElementById('meta').textContent = 'Versión ' + d.version + ' · Gratis · Windows 10 y 11 (64 bits) · Pronto en celular';
+  const list = d.releases || [];
+  hist.innerHTML = list.length ? list.map((v, i) => '<div class="card hcard' + (i === 0 ? ' cur' : '') + '" style="animation-delay:' + Math.min(i, 6) * 60 + 'ms">' +
+      '<div class="hv">v' + esc(v.version) + (i === 0 ? '<span class="hb">Última</span>' : '') + '</div>' +
+      '<div class="hd">' + esc(fecha(v.date)) + '</div><ul>' + v.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul></div>').join('')
+    : '<div class="card hcard"><div class="hd">No se pudo cargar el historial.</div></div>';
+}).catch(() => { hist.innerHTML = '<div class="card hcard"><div class="hd">No se pudo cargar el historial.</div></div>'; });
+</script>
+</body>
+</html>`;
