@@ -509,6 +509,8 @@
 <button class="help" id="helpBtn" title="Ver el tutorial">?</button>
 <link rel="stylesheet" href="tutorial.css">
 <script src="tutorial.js"></script>
+<link rel="stylesheet" href="despedida.css">
+<script src="despedida.js"></script>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -1251,6 +1253,12 @@ function renderSettings(){
     <div class="row"><div class="lbl"><b>Tutorial</b><small>Repasa dónde está cada cosa</small></div><button class="sbtn" data-act="tutorial">Ver</button></div>
     <div class="row"><div class="lbl"><b>Tus datos</b><small>Respaldos .txt, fotos y registro de errores</small></div><button class="sbtn" data-act="folder">Abrir carpeta</button></div>
     ${state.logged ? `<div class="row"><div class="lbl"><b>Sesión de Instagram</b><small>Guardada en este PC</small></div><button class="sbtn danger" data-act="logout">Cerrar sesión</button></div>` : ''}
+
+    <h5 class="dz-title">Zona de peligro</h5>
+    <div class="dz">
+      <div class="row"><div class="lbl"><b>Borrar datos</b><small>Elige qué borrar: tracks, fotos, etiquetas, registro…</small></div><button class="sbtn danger" data-act="wipe">Borrar…</button></div>
+      <div class="row"><div class="lbl"><b>Desinstalar IG Tracker</b><small>Quita la app de este PC</small></div><button class="sbtn danger" data-act="uninstall">Desinstalar…</button></div>
+    </div>
     <p class="foot">Los ajustes se guardan solos y se mantienen al volver a abrir la app.</p>
   </div>`;
   spanel.querySelector('.x').onclick = closeSettings;
@@ -1262,6 +1270,8 @@ function renderSettings(){
     if(a.dataset.act === 'tutorial'){ closeSettings(); setTimeout(()=>window.IGTutorial && IGTutorial.start(), 300); }
     if(a.dataset.act === 'folder') pywebview.api.open_data_folder();
     if(a.dataset.act === 'logout'){ closeSettings(); $('#logoutBtn').click(); }
+    if(a.dataset.act === 'wipe'){ closeSettings(); setTimeout(()=>openWipe(false), 250); }
+    if(a.dataset.act === 'uninstall'){ closeSettings(); setTimeout(()=>openWipe(true), 250); }
   };
 }
 $('#gearBtn').onclick = openSettings;

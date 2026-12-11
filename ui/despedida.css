@@ -1,0 +1,63 @@
+/* ================= Borrar datos / Desinstalar ================= */
+.dz-title{color:var(--bad) !important}
+.dz{border:1px solid color-mix(in srgb, var(--bad) 35%, var(--line));border-radius:12px;padding:2px 12px;background:color-mix(in srgb, var(--bad) 5%, transparent)}
+
+.dialog.wipe{width:460px;text-align:left}
+.dialog.wipe h3{text-align:center}
+.dialog.wipe > p{text-align:center}
+.wipe .wico{width:54px;height:54px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-size:24px;
+  background:color-mix(in srgb, var(--bad) 15%, transparent);color:var(--bad)}
+.wlist{margin:16px 0 4px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.witem{display:flex;align-items:center;gap:11px;padding:9px 13px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+.witem:last-child{border-bottom:0}
+.witem:hover{background:var(--panel2)}
+.witem.all{background:var(--panel2);font-weight:700}
+.witem.off{opacity:.45;cursor:default}
+.witem span{flex:1;font-size:13.5px}
+.witem small{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.cbx{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line2);display:grid;place-items:center;flex:none;transition:all .15s}
+.witem.on .cbx{background:var(--bad);border-color:var(--bad)}
+.witem.on .cbx::after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.witem.part .cbx{background:var(--bad);border-color:var(--bad)}
+.witem.part .cbx::after{content:"";width:8px;height:2px;background:#fff;border-radius:2px}
+.wnote{color:var(--mut);font-size:12px;margin-top:8px;line-height:1.45}
+.wnote b{color:var(--txt);font-weight:600}
+.btn.danger{background:var(--bad);color:#fff}
+.btn.danger:hover{background:#f08a8a}
+.btn.danger:disabled{background:var(--panel2);color:var(--mut)}
+.btn .ring2{display:inline-block;width:14px;height:14px;margin-left:8px;vertical-align:-2px;border-radius:50%;
+  background:conic-gradient(var(--bad) var(--p,0%), var(--line2) 0)}
+
+/* ================= Despedida dramatica ================= */
+#farewell{position:fixed;inset:0;z-index:300;background:#000;color:#f4f4f5;display:grid;place-items:center;overflow:hidden;
+  opacity:0;transition:opacity 1.2s ease;font-family:"Segoe UI",system-ui,sans-serif}
+#farewell.show{opacity:1}
+#farewell .rain{position:absolute;inset:0;pointer-events:none}
+#farewell .rain i{position:absolute;top:-20px;width:1px;background:linear-gradient(transparent, rgba(255,255,255,.35));animation:fwRain linear infinite}
+@keyframes fwRain{to{transform:translateY(110vh)}}
+#farewell .stage{position:relative;text-align:center;max-width:640px;padding:0 30px}
+#farewell .logo{position:relative;width:96px;height:96px;margin:0 auto 34px}
+#farewell .half{position:absolute;inset:0;border-radius:26px;border:3px solid #d4d4d8;transition:transform 1.6s cubic-bezier(.5,0,.3,1), opacity 1.6s}
+#farewell .half::after{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-19px 0 0 -19px;border:3px solid #d4d4d8;border-radius:50%}
+#farewell .half.l{clip-path:polygon(0 0, 54% 0, 44% 35%, 56% 55%, 42% 78%, 50% 100%, 0 100%)}
+#farewell .half.r{clip-path:polygon(54% 0, 100% 0, 100% 100%, 50% 100%, 42% 78%, 56% 55%, 44% 35%)}
+#farewell.broken .half.l{transform:translate(-26px, 34px) rotate(-14deg);opacity:.35}
+#farewell.broken .half.r{transform:translate(26px, 42px) rotate(12deg);opacity:.35}
+#farewell .logo.beat{animation:fwBeat 1.4s ease-in-out infinite}
+@keyframes fwBeat{0%,100%{transform:scale(1)}12%{transform:scale(1.07)}24%{transform:scale(1)}36%{transform:scale(1.04)}}
+#farewell .line{min-height:44px;font-size:24px;font-weight:300;letter-spacing:.3px;line-height:1.4;opacity:0;transform:translateY(8px);
+  transition:opacity .9s ease, transform .9s ease, filter .9s ease}
+#farewell .line.in{opacity:1;transform:none}
+#farewell .line.out{opacity:0;filter:blur(6px);transform:translateY(-8px)}
+#farewell .line b{font-weight:700}
+#farewell .stars{display:flex;justify-content:center;gap:14px;height:28px;margin-top:18px}
+#farewell .stars span{font-size:22px;color:#f5c518;transition:opacity 1.2s, filter 1.2s, transform 1.2s}
+#farewell .stars span.off{opacity:.08;filter:grayscale(1);transform:translateY(6px) scale(.8)}
+#farewell .end{font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#71717a;margin-top:26px;opacity:0;transition:opacity 1.5s}
+#farewell .end.in{opacity:1}
+#farewell .stay{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);padding:11px 22px;border-radius:13px;cursor:pointer;
+  font:600 14px "Segoe UI";color:#fff;background:linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+  border:1px solid rgba(255,255,255,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.4);transition:opacity .8s, transform .3s}
+#farewell .stay:hover{transform:translateX(-50%) scale(1.05)}
+#farewell .stay.gone{opacity:0;pointer-events:none}
+#farewell .stay small{display:block;font-size:11px;font-weight:400;color:rgba(255,255,255,.55);margin-top:2px}

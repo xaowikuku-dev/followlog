@@ -1118,6 +1118,47 @@ class Api:
         if re.match(r"^https://(www\.)?instagram\.com/", url):
             webbrowser.open(url)
 
+    def data_summary(self):
+        """Que hay guardado y cuanto ocupa, para la pantalla de borrar datos."""
+        items = []
+        for key, label in DATA_ITEMS.items():
+            paths = [p for p in _item_paths(key) if os.path.exists(p)]
+            items.append({"key": key, "label": label, "size": sum(_size(p) for p in paths), "exists": bool(paths)})
+        return {"items": items, "dataDir": DATA_DIR, "canUninstall": bool(uninstaller_path()),
+                "followers": len(build_state()["current"])}
+
+    def delete_data(self, items, uninstall=False):
+        """Borra lo marcado. La sesion se borra al cerrar (el visor la tiene abierta).
+        Con uninstall: todo se hace al cerrar la ventana, y despues se lanza el desinstalador."""
+        items = {i for i in (items or []) if i in DATA_ITEMS}
+        if self._busy:
+            return {"ok": False, "error": "Hay un track en marcha: espera a que termine."}
+        if uninstall and not uninstaller_path():
+            return {"ok": False, "error": "Esta copia no está instalada (es la de desarrollo): no se puede desinstalar desde aquí."}
+        log(f"{'Desinstalación' if uninstall else 'Borrado de datos'}: {', '.join(sorted(items)) or 'ningún dato'}")
+        if uninstall:
+            PENDING_REMOVAL.update(items=items, uninstall=True)
+            return {"ok": True}
+        for it in items - {"session"}:
+            for p in _item_paths(it):
+                _remove(p)
+        if "session" in items:
+            try:
+                self._ig.logout()
+            except Exception:  # noqa: BLE001
+                pass
+            PENDING_REMOVAL["items"].add("session")
+        return {"ok": True, "state": build_state()}
+
+    def cancel_uninstall(self):
+        PENDING_REMOVAL.update(items=set(), uninstall=False)
+        log("Desinstalación cancelada")
+        return True
+
+    def close_app(self):
+        if self._window:
+            self._window.destroy()
+
     def open_data_folder(self):
         os.makedirs(DATA_DIR, exist_ok=True)
         os.startfile(DATA_DIR)
@@ -1149,6 +1190,78 @@ def already_running():
     exists = k32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
     main._app_mutex = k32.CreateMutexW(None, False, "IGTrackerAppMutex")  # el instalador lo usa para saber si esta abierta
     return exists
+
+
+# ================================================================ borrar datos y desinstalar
+DATA_ITEMS = {   # que se puede borrar, desde Ajustes
+    "tracks":   "Tracks y respaldos (.txt) y la papelera",
+    "photos":   "Fotos de perfil",
+    "labels":   "Fijados, etiquetas y categorías",
+    "dates":    "Fechas de «te sigue desde»",
+    "log":      "Registro de actividad y errores",
+    "session":  "Sesión de Instagram guardada",
+    "settings": "Ajustes, tutorial y contador",
+}
+PENDING_REMOVAL = {"items": set(), "uninstall": False}
+
+
+def _item_paths(item):
+    d = DATA_DIR
+    if item == "tracks":
+        snaps = [os.path.join(d, f) for f in os.listdir(d) if SNAP_RE.match(f)] if os.path.isdir(d) else []
+        return snaps + [os.path.join(d, "papelera")]
+    return [os.path.join(d, n) for n in {"photos": ["fotos"], "labels": ["etiquetas.json"], "dates": ["fechas.json"],
+                                        "log": ["registro.txt"], "session": ["sesion"], "settings": ["config.json"]}[item]]
+
+
+def _size(path):
+    if os.path.isfile(path):
+        return os.path.getsize(path)
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+def _remove(path):
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    elif os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def uninstaller_path():
+    p = os.path.join(BASE, "unins000.exe")
+    return p if FROZEN and os.path.isfile(p) else None
+
+
+def finish_pending_removal():
+    """Se llama al cerrar la ventana: borra lo pendiente (la sesion solo se puede borrar con el visor cerrado)
+    y, si se pidio, lanza el desinstalador en silencio."""
+    items, uninstall = PENDING_REMOVAL["items"], PENDING_REMOVAL["uninstall"]
+    if not items and not uninstall:
+        return
+    time.sleep(1.5)  # que el visor suelte los archivos de la sesion
+    for _ in range(3):
+        for it in items:
+            for p in _item_paths(it):
+                _remove(p)
+        if "session" not in items or not os.path.exists(os.path.join(DATA_DIR, "sesion")):
+            break
+        time.sleep(1.5)
+    if items >= set(DATA_ITEMS) and os.path.isdir(DATA_DIR):
+        shutil.rmtree(DATA_DIR, ignore_errors=True)   # "todo": no queda ni la carpeta
+    if uninstall and uninstaller_path():
+        import subprocess
+        subprocess.Popen([uninstaller_path(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                         close_fds=True, creationflags=0x00000008)
 
 
 def _ver(v):
@@ -1236,6 +1349,7 @@ def main():
     window.events.closed += close_all
     webview.start(bind, (window, api), private_mode=False,
                   storage_path=os.path.join(DATA_DIR, "sesion"), debug="--debug" in sys.argv)
+    finish_pending_removal()   # borrados que necesitan la app cerrada (sesion) y la desinstalacion
 
 
 if __name__ == "__main__":
