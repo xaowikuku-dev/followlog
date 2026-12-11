@@ -6,7 +6,7 @@
   'use strict';
   const THINK_SECONDS = 10;
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const fmtSize = b => b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : b >= 1e3 ? Math.round(b / 1e3) + ' KB' : b ? b + ' B' : '—';
+  const fmtSize = b => b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', window.LANG === 'en' ? '.' : ',') + ' MB' : b >= 1e3 ? Math.round(b / 1e3) + ' KB' : b ? b + ' B' : '—';
 
   async function openWipe(uninstall){
     let sum;
@@ -15,15 +15,15 @@
     const sel = new Set();
     const d = showDialog(`<div class="wico">${uninstall ? '💔' : '🗑'}</div>
       <h3>${uninstall ? 'Desinstalar FollowLog' : 'Borrar datos'}</h3>
-      <p>${uninstall ? 'Marca también los datos que quieras borrar. Lo que no marques se queda en tu PC por si vuelves.'
-                     : 'Marca lo que quieres borrar. <b style="color:var(--bad)">No se puede deshacer.</b>'}</p>
+      <p>${tr(uninstall ? 'Marca también los datos que quieras borrar. Lo que no marques se queda en tu PC por si vuelves.'
+                     : 'Marca lo que quieres borrar. <b style="color:var(--bad)">No se puede deshacer.</b>')}</p>
       <div class="wlist">
         <div class="witem all" data-k="__all"><i class="cbx"></i><span>Todo</span><small>${fmtSize(avail.reduce((a, i) => a + i.size, 0))}</small></div>
         ${sum.items.map(i => `<div class="witem${i.exists ? '' : ' off'}" data-k="${i.key}"><i class="cbx"></i><span>${esc(i.label)}</span><small>${i.exists ? fmtSize(i.size) : 'vacío'}</small></div>`).join('')}
       </div>
       <p class="wnote">${uninstall
-        ? (sum.canUninstall ? 'Se cerrará la app y se quitará de Windows. ' : '<b>Esta copia es la de desarrollo:</b> verás la despedida, pero no se desinstalará nada. ')
-        : ''}Tus datos están en <b>${esc(sum.dataDir)}</b>.${!uninstall ? ' La sesión de Instagram, si la marcas, se borra al cerrar la app.' : ''}</p>
+        ? tr(sum.canUninstall ? 'Se cerrará la app y se quitará de Windows.' : '<b>Esta copia es la de desarrollo:</b> verás la despedida, pero no se desinstalará nada.') + ' '
+        : ''}${tr('Tus datos están en <b>{d}</b>.', {d: esc(sum.dataDir)})}${!uninstall ? ' ' + tr('La sesión de Instagram, si la marcas, se borra al cerrar la app.') : ''}</p>
       <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button>
         <button class="btn danger" data-a="yes" disabled>${uninstall ? 'Desinstalar' : 'Borrar'}<span class="ring2"></span><span class="cd"> ${THINK_SECONDS}</span></button></div>`,
       {Escape: closeDialog});
@@ -93,7 +93,7 @@
     };
     await wait(1300);
     await say('¿Así que… esto es un adiós?', 2600);
-    await say(n ? `<b>${num(n)}</b> seguidores que ya nadie vigilará.` : 'Tantos seguidores que ya nadie vigilará.', 2700);
+    await say(n ? tr('<b>{n}</b> seguidores que ya nadie vigilará.', {n: num(n)}) : tr('Tantos seguidores que ya nadie vigilará.'), 2700);
     await say('Los que te dejen de seguir… se irán sin que lo sepas.', 2900);
     if(!cancelled){
       stars.innerHTML = '★★★★★'.split('').map(s => `<span>${s}</span>`).join('');

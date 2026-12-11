@@ -193,6 +193,7 @@
 
   /* escribe el texto letra a letra; cada palabra va entera para que no se corte al cambiar de linea */
   function typeInto(el, str, delay0 = 0, speed = 14){
+    if (window.tr) str = tr(str);   // en el idioma de la app
     el.innerHTML = '';
     let i = 0;
     str.split(' ').forEach((word, wi, all) => {

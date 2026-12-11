@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>FollowLog</title>
+<script src="i18n.js"></script>
 <style>
   :root{
     --bg:#141416; --panel:#1b1b1e; --panel2:#222226; --line:#2d2d32; --line2:#3a3a40;
@@ -502,9 +503,9 @@
       <details>
         <summary>¿Cómo pido el .zip?</summary>
         <ol>
-          <li>Instagram → <b>Configuración → Cuenta de Meta → Tu información y permisos → Exportar tu información</b>.</li>
-          <li><b>Crear exportación</b> → Instagram → <b>Exportar al dispositivo</b> → solo <b>Seguidores y seguidos</b>.</li>
-          <li>Intervalo <b>Desde el principio</b>, formato <b>JSON</b> → <b>Iniciar exportación</b>.</li>
+          <li data-i18n>Instagram → <b>Configuración → Cuenta de Meta → Tu información y permisos → Exportar tu información</b>.</li>
+          <li data-i18n><b>Crear exportación</b> → Instagram → <b>Exportar al dispositivo</b> → solo <b>Seguidores y seguidos</b>.</li>
+          <li data-i18n>Intervalo <b>Desde el principio</b>, formato <b>JSON</b> → <b>Iniciar exportación</b>.</li>
         </ol>
         <button class="btn ghost" id="zipGuideBtn" style="margin-top:10px">Ver la guía paso a paso</button>
       </details>
@@ -586,7 +587,7 @@
     <section id="target">
       <h2>Seguimiento</h2>
       <p class="sub">Trackea a una persona con su @: sus seguidores, a quién sigue y si cambia de foto. Necesita tu sesión de Instagram (con el .zip no se puede).</p>
-      <div class="card ttip"><span class="i">i</span><div><b>Recomendable:</b> carga tus datos por <b>.zip</b> y usa el trackeo con sesión solo para la otra persona. Así el track tarda menos y hace menos peticiones a Instagram.</div></div>
+      <div class="card ttip"><span class="i">i</span><div data-i18n><b>Recomendable:</b> carga tus datos por <b>.zip</b> y usa el trackeo con sesión solo para la otra persona. Así el track tarda menos y hace menos peticiones a Instagram.</div></div>
       <div class="card tsetup">
         <div class="trow">
           <label class="tat"><span>@</span><input id="tIn" placeholder="usuario de la persona" autocomplete="off" spellcheck="false"></label>
@@ -624,12 +625,12 @@ let newSet = new Set();
 let running = false;
 
 /* ---------- utilidades ---------- */
-const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MONTHS = LANG === 'en' ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] : ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const fmtTs = t => { const d = new Date(t*1000); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 function fmtFecha(s){ const [d,h] = s.split(/[ T]/); const [y,m,dd] = d.split('-').map(Number); return `${dd} ${MONTHS[m-1]} ${y}, ${h.slice(0,5)}`; }
 function fmtCorta(s){ const [y,m,dd] = s.split(/[ T]/)[0].split('-').map(Number); return `${dd} ${MONTHS[m-1]}`; }
 const keyOf = f => f.id ? 'id:'+f.id : 'u:'+f.u.toLowerCase();
-const num = n => Number(n).toLocaleString('es');
+const num = n => Number(n).toLocaleString(LOCALE);
 const signed = (n, neg=false) => n ? (neg ? '−' : '+') + num(n) : '0';
 
 function avatar(f){
@@ -835,6 +836,7 @@ function confirmOpen(card){
 }
 
 /* ---------- actualizaciones ---------- */
+const notesOf = v => LANG === 'en' && v.notesEn && v.notesEn.length ? v.notesEn : (v.notes || []);
 const sleep = ms => new Promise(r=>setTimeout(r, ms));
 let pendingUpdate = null;              // version que el usuario dejo para "mas tarde"
 function setVersionLabel(v){
@@ -867,7 +869,7 @@ async function updateFlow(demo=false, auto=false){
   if(!info){ showUpToDate(); return; }
   const d = showDialog(`<div class="ico"></div><h3>Hay una nueva versión: v${esc(info.version)}</h3>
     <p>Tienes la ${esc(state.version || '')}. Tus datos y tu sesión no se tocan.</p>
-    <ul class="notes">${info.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+    <ul class="notes">${notesOf(info).map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
     <div class="acts"><button class="btn ghost" data-a="later">Más tarde</button><button class="btn" data-a="go">Actualizar</button></div>${tag}`,
     {Escape: ()=>later(), Enter: ()=>go()});
   const later = ()=>{ pendingUpdate = info; setVersionLabel(); closeDialog(); };
@@ -875,7 +877,7 @@ async function updateFlow(demo=false, auto=false){
     if(running){ toast('Hay un track en marcha: actualiza cuando termine.'); later(); return; }
     pendingUpdate = null;
     const d2 = showDialog(`<div class="ico"></div><h3>Actualizando a v${esc(info.version)}…</h3><p>Descargando la nueva versión</p>
-      <div class="bar"><i></i></div><div class="mb">0 de ${info.sizeMB.toLocaleString('es')} MB</div>${tag}`);
+      <div class="bar"><i></i></div><div class="mb">0 de ${info.sizeMB.toLocaleString(LOCALE)} MB</div>${tag}`);
     const bar = d2.querySelector('.bar i'), mb = d2.querySelector('.mb');
     if(!demo){   // actualizacion real: descarga, comprueba e instala (el instalador cierra y reabre la app)
       const mbs = n => (n / 1e6).toFixed(1).replace('.', ',');
@@ -891,7 +893,7 @@ async function updateFlow(demo=false, auto=false){
     for(let got = 0; got < info.sizeMB; ){
       await sleep(90); got = Math.min(info.sizeMB, got + info.sizeMB * (0.015 + Math.random()*0.035));
       bar.style.width = (got / info.sizeMB * 100).toFixed(1) + '%';
-      mb.textContent = `${got.toFixed(1).replace('.', ',')} de ${info.sizeMB.toLocaleString('es')} MB`;
+      mb.textContent = `${got.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} de ${info.sizeMB.toLocaleString(LOCALE)} MB`;
     }
     d2.querySelector('p').textContent = 'Instalando…'; await sleep(900);
     showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>FollowLog se abrirá de nuevo en un momento.</p>${tag}`);
@@ -924,11 +926,11 @@ async function showUpToDate(){
   if(dlg?.querySelector('.dialog') !== d) return;   // ya se cerro
   const list = r && r.releases || [];
   if(!list.length){ box.innerHTML = '<div class="hist-msg">No se pudo cargar el historial. Revisa tu conexión.</div>'; return; }
-  const fecha = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleDateString('es', {day: 'numeric', month: 'short', year: 'numeric'}).replace('.', ''); };
+  const fecha = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleDateString(LOCALE, {day: 'numeric', month: 'short', year: 'numeric'}).replace('.', ''); };
   box.innerHTML = list.map((v, i)=>`<div class="hcard${v.version === state.version ? ' cur' : ''}" style="animation-delay:${Math.min(i, 6) * 60}ms">
       <div class="hv">v${esc(v.version)}${v.version === state.version ? '<span class="hb">Instalada</span>' : ''}</div>
       <div class="hd">${esc(fecha(v.date))}</div>
-      <ul>${v.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`).join('');
+      <ul>${notesOf(v).map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`).join('');
 }
 $('#ver').onclick = ()=> updateFlow(!!pendingUpdate?.demo);
 // simulacion: Ctrl + Shift + U
@@ -963,18 +965,18 @@ function applyState(s){
 function etaText(e){
   if(!e) return '';
   const lo = Math.max(1, Math.round(e.lo / 60)), hi = Math.max(lo, Math.ceil(e.hi / 60));
-  if(hi < 90) return lo === hi ? `unos ${hi} min` : `unos ${lo}–${hi} min`;
+  if(hi < 90) return lo === hi ? tr('unos {a} min', {a: hi}) : tr('unos {a}–{b} min', {a: lo, b: hi});
   const hl = Math.max(1, Math.round(lo / 60)), hh = Math.max(hl, Math.ceil(hi / 60));
-  return hl === hh ? `unas ${hh} h` : `unas ${hl}–${hh} h`;
+  return hl === hh ? tr('unas {a} h', {a: hh}) : tr('unas {a}–{b} h', {a: hl, b: hh});
 }
 function etaNote(e){
   if(!e) return '';
   if(e.people !== undefined && e.f === undefined)
-    return `Son ${num(e.people)} personas: tardará ${etaText(e)}. El siguiente track podrá hacerse en ${e.days} ${e.days===1?'día':'días'}.`;
-  const own = e.f || e.g ? `${num(e.f)} seguidores y ${num(e.g)} seguidos` : '';
-  const x = e.xu ? (e.xf || e.xg ? `${num(e.xf)} seguidores y ${num(e.xg)} seguidos de @${esc(e.xu)}` : `el perfil de @${esc(e.xu)}`) : '';
-  const what = own && x ? `tus ${own} + ${x}` : own || x;
-  return `Con ${what} tardará ${etaText(e)}.` + (e.hi > 3600 ? ' Para cuentas grandes es más rápido el .zip de Instagram.' : '');
+    return tr(e.days === 1 ? 'Son {n} personas: tardará {t}. El siguiente track podrá hacerse en {d} día.' : 'Son {n} personas: tardará {t}. El siguiente track podrá hacerse en {d} días.', {n: num(e.people), t: etaText(e), d: e.days});
+  const own = e.f || e.g ? tr('{a} seguidores y {b} seguidos', {a: num(e.f), b: num(e.g)}) : '';
+  const x = e.xu ? (e.xf || e.xg ? tr('{a} seguidores y {b} seguidos de @{u}', {a: num(e.xf), b: num(e.xg), u: esc(e.xu)}) : tr('el perfil de @{u}', {u: esc(e.xu)})) : '';
+  const what = own && x ? tr('tus {a} + {b}', {a: own, b: x}) : own || x;
+  return tr('Con {w} tardará {t}.', {w: what, t: etaText(e)}) + (e.hi > 3600 ? ' ' + tr('Para cuentas grandes es más rápido el .zip de Instagram.') : '');
 }
 let trackEta = null;   // estimacion del track en marcha (llega al iniciar sesion, con los numeros reales)
 function renderHero(){
@@ -982,7 +984,7 @@ function renderHero(){
   const hero = $('#hero'), btn = $('#trackBtn');
   hero.className = 'card hero';
   $('#logoutBtn').hidden = !state.logged;
-  const who = state.account ? `Conectado como @${state.account}.` : state.logged ? 'Sesión de Instagram guardada.' : 'Se abrirá Instagram para que inicies sesión.';
+  const who = tr(state.account ? 'Conectado como @{u}.' : state.logged ? 'Sesión de Instagram guardada.' : 'Se abrirá Instagram para que inicies sesión.', {u: state.account});
   if(state.nextAuto){
     const end = new Date(state.nextAuto), left = end - Date.now();
     if(left > 0){
@@ -992,7 +994,7 @@ function renderHero(){
       btn.disabled = true;
       btn.textContent = d ? `En ${d} d ${h} h` : h ? `En ${h} h ${m} min` : `En ${m} min`;
       $('#hTitle').textContent = 'Track en cooldown';
-      $('#hSub').textContent = `Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: ${days} ${days===1?'día':'días'}). ${who}`;
+      $('#hSub').textContent = tr(days === 1 ? 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} día).' : 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} días).', {d: days}) + ' ' + who;
       $('#hBar').style.width = (100 - left/(days*864e5)*100).toFixed(1)+'%';
       renderTargetSetup();
       return;
@@ -1032,7 +1034,7 @@ function openTrackMenu(){
   };
   const d = showDialog(`<h3>¿Qué quieres trackear?</h3><p>Cuantas más personas, más tarda y más hay que esperar para el siguiente track.</p>
     ${opts.map(row).join('')}
-    <p class="tnote2">Por seguridad, como máximo se leen <b>${num(state.trackLimit || 1500)} personas por track</b>; las listas más grandes se leen por partes. La espera va de <b>1 día</b> (pocas personas) a <b>5 días</b> (muchas). Para tus propios datos es mejor el <b>.zip</b>: no gasta espera.</p>
+    <p class="tnote2">${tr('Por seguridad, como máximo se leen <b>{n} personas por track</b>; las listas más grandes se leen por partes. La espera va de <b>1 día</b> (pocas personas) a <b>5 días</b> (muchas). Para tus propios datos es mejor el <b>.zip</b>: no gasta espera.', {n: num(state.trackLimit || 1500)})}</p>
     <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button><button class="btn" data-a="go">Empezar</button></div>`,
     {Escape: closeDialog, Enter: ()=>go()});
   d.classList.add('topts');
@@ -1049,11 +1051,11 @@ function riskWarning(o){
   const SECS = 8;
   const d = showDialog(`<div class="rk">!</div><h3>Track grande: ${num(o.people)} personas</h3>
     <ul>
-      <li>Leer tantas personas de golpe es lo que más puede hacer que la red social <b>limite o sancione tu cuenta</b>.</li>
-      <li>FollowLog va despacio a propósito, pero <b>no es 100 % seguro</b>: los tracks grandes pueden dejar marcas en el historial de tu cuenta.</li>
-      <li>Tardará <b>${etaText(o)}</b> y el siguiente track no podrá hacerse hasta dentro de <b>${o.days} ${o.days===1?'día':'días'}</b>.</li>
-      <li>Mientras tanto, evita abrir listas de seguidores en el móvil.</li>
-      <li>Para tus propios datos es mejor el <b>.zip</b> de Instagram: no hace peticiones ni pide contraseña.</li>
+      <li>${tr('Leer tantas personas de golpe es lo que más puede hacer que la red social <b>limite o sancione tu cuenta</b>.')}</li>
+      <li>${tr('FollowLog va despacio a propósito, pero <b>no es 100 % seguro</b>: los tracks grandes pueden dejar marcas en el historial de tu cuenta.')}</li>
+      <li>${tr(o.days === 1 ? 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} día</b>.' : 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} días</b>.', {t: etaText(o), d: o.days})}</li>
+      <li>${tr('Mientras tanto, evita abrir listas de seguidores en el móvil.')}</li>
+      <li>${tr('Para tus propios datos es mejor el <b>.zip</b> de Instagram: no hace peticiones ni pide contraseña.')}</li>
     </ul>
     <div class="acts"><button class="btn ghost" data-a="no">Mejor no</button><button class="btn danger" data-a="go" disabled>Entiendo los riesgos (${SECS})</button></div>`,
     {Escape: closeDialog});
@@ -1108,7 +1110,7 @@ const ZIP_STEPS = [
   ['Descarga el .zip y arrástralo aquí', 'Instagram te avisa cuando está listo (de minutos a unas horas). Vuelve a <b>Exportar tu información</b>, pulsa <b>Descargar</b> y <b>arrastra el .zip a FollowLog</b> o usa <b>Elegir archivo</b>.', 'Tienes 4 días para descargarlo. No hace falta poner ninguna contraseña en FollowLog.'],
 ];
 function openZipGuide(i=0){
-  const [t, txt, tip] = ZIP_STEPS[i], last = i === ZIP_STEPS.length - 1;
+  const [t, txt, tip] = ZIP_STEPS[i].map(x=>tr(x)), last = i === ZIP_STEPS.length - 1;
   const d = showDialog(`<h3>Cómo pedir tu .zip a Instagram</h3>
     <div class="zg-step"><span class="zg-n">${i+1}</span><b>${t}</b></div>
     <p style="margin-top:6px;color:var(--txt);font-size:13.5px">${txt}</p>
@@ -1145,10 +1147,10 @@ function askReminder(){
 $('#whySlow').onclick = ()=>{
   const d = showDialog(`<div class="okc" style="background:color-mix(in srgb, var(--info) 16%, var(--panel));color:var(--info)">?</div>
     <h3>¿Por qué tarda tanto?</h3>
-    <p>Las redes sociales vigilan la actividad que parece automática. Si una cuenta pide muchas listas muy rápido, pueden limitarla un tiempo, pedirle verificación o incluso sancionarla.</p>
-    <p>Por eso FollowLog va <b>despacio a propósito</b>: lee poco a poco, con pausas al azar, como una persona revisando la lista, y deja días de espera entre un track y otro.</p>
-    <div class="warn">Aun así, <b>no es 100 % seguro</b>: hacer muchos tracks o trackear cuentas muy grandes puede dejar marcas en el historial de tu cuenta.</div>
-    <p class="m">Recomendación: para tus propios datos usa el <b>.zip</b> oficial («Descargar tu información»), que no hace peticiones ni pide contraseña, y deja el track con sesión para la otra persona.</p>
+    <p>${tr('Las redes sociales vigilan la actividad que parece automática. Si una cuenta pide muchas listas muy rápido, pueden limitarla un tiempo, pedirle verificación o incluso sancionarla.')}</p>
+    <p>${tr('Por eso FollowLog va <b>despacio a propósito</b>: lee poco a poco, con pausas al azar, como una persona revisando la lista, y deja días de espera entre un track y otro.')}</p>
+    <div class="warn">${tr('Aun así, <b>no es 100 % seguro</b>: hacer muchos tracks o trackear cuentas muy grandes puede dejar marcas en el historial de tu cuenta.')}</div>
+    <p class="m">${tr('Recomendación: para tus propios datos usa el <b>.zip</b> oficial («Descargar tu información»), que no hace peticiones ni pide contraseña, y deja el track con sesión para la otra persona.')}</p>
     <div class="acts"><button class="btn" data-a="ok">Entendido</button></div>`, {Escape: closeDialog, Enter: closeDialog});
   d.classList.add('whyd');
   d.querySelector('[data-a=ok]').onclick = closeDialog;
@@ -1164,7 +1166,7 @@ function setStatus(title, sub){
   const rs = $('#rStatus'); if(rs) rs.textContent = title;
 }
 window.onTrackEvent = (kind, p)=>{
-  const slow = ()=> `Va despacio a propósito para cuidar tu cuenta. ${etaNote(trackEta || state.trackEstimate) || 'Puede tardar varios minutos.'} No cierres la app.`;
+  const slow = ()=> tr('Va despacio a propósito para cuidar tu cuenta. {e} No cierres la app.', {e: etaNote(trackEta || state.trackEstimate) || tr('Puede tardar varios minutos.')});
   if(kind==='eta'){ trackEta = p; $('#hSub').textContent = slow(); }
   if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : slow());
   if(kind==='pause') setStatus(p.text);
@@ -1191,8 +1193,8 @@ window.onTrackEvent = (kind, p)=>{
       toast(`Seguimiento de @${p.target ? p.target.u : ''} guardado`); go('target'); return; }
     if(p.ok && p.target) setTimeout(()=>toast(`También se guardó el seguimiento de @${p.target.u}`), 2600);
     if(p.ok && p.partial && p.partial.length){
-      const msg = p.partial.map(x=>`${num(x.read)} de ${num(x.total)} ${x.label}`).join(' · ');
-      setTimeout(()=>toast(`Leído por partes: ${msg}. El resto se leerá en el siguiente track.`, false, true), p.partialOnly ? 0 : 5200);
+      const msg = p.partial.map(x=>tr('{a} de {b} {l}', {a: num(x.read), b: num(x.total), l: tr(x.label)})).join(' · ');
+      setTimeout(()=>toast(tr('Leído por partes: {m}. El resto se leerá en el siguiente track.', {m: msg}), false, true), p.partialOnly ? 0 : 5200);
       if(p.partialOnly){ $('#hBar').style.width = '100%'; applyState(p.state); return; }
     }
     if(!p.ok){ toast(p.error, true, true); renderHero(); if($('#relations.on')) renderRelations(); return; }
@@ -1312,8 +1314,8 @@ function renderRelations(keep=false){
     let body;
     if(!state.history.length) body = '<p>Haz tu primer track para empezar.</p>';
     else if(running) body = `<p id="rStatus">${esc($('#hTitle').textContent)}</p>`;
-    else if(state.canReadFollowing) body = `<p>Para ver quién no te sigue de vuelta, la app necesita saber también <b style="color:var(--txt)">a quién sigues</b>. Tus tracks anteriores solo guardaron tus seguidores.</p>
-      <p style="margin-top:8px">Puedes leer esa lista ahora, <b style="color:var(--txt)">una sola vez y sin gastar el cooldown</b>. Desde el próximo track se leerán las dos listas juntas.</p>
+    else if(state.canReadFollowing) body = tr(`<p>Para ver quién no te sigue de vuelta, la app necesita saber también <b style="color:var(--txt)">a quién sigues</b>. Tus tracks anteriores solo guardaron tus seguidores.</p>
+      <p style="margin-top:8px">Puedes leer esa lista ahora, <b style="color:var(--txt)">una sola vez y sin gastar el cooldown</b>. Desde el próximo track se leerán las dos listas juntas.</p>`) + `
       <button class="btn" id="readFollowingBtn">Leer a quién sigues</button>`;
     else body = '<p>En el próximo track se guardará también a quién sigues.</p>';
     $('#rEmpty').innerHTML = `<div class="card empty"><div class="e">🔗</div>${body}</div>`;
@@ -1348,7 +1350,7 @@ function renderRelations(keep=false){
   if(!fd) notes.push('lo que sigues tú aparecerá a partir del segundo track que lea tus seguidos');
   else notes.push(`seguidos comparados con el ${fmtFecha(fd.from)}`);
   if(!d) notes.unshift('Los cambios de seguidores aparecen desde el segundo track');
-  $('#mvNote').textContent = notes.join(' · ') + '.';
+  $('#mvNote').textContent = notes.map(n=>tr(n)).join(' · ') + '.';
 
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.k===rKind));
   moveSegPill();
@@ -1428,10 +1430,10 @@ function renderTargetSetup(){
   const tb = $('#tTrack'), mb = $('#trackBtn');
   tb.disabled = running || mb.disabled; tb.textContent = running ? 'Trabajando…' : mb.textContent;
   const all = (state.trackOptions || []).find(o=>o.key==='all');
-  $('#tEta').innerHTML = !t ? 'Elige a una persona para poder trackearla.'
-    : !t.profile ? `El primer track de <b>@${esc(t.u)}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.`
-    : all && all.disabled ? `Trackear todo: ${esc(all.disabled)}.`
-    : all ? `Trackear todo (tus listas + @${esc(t.u)}): <b>${num(all.people)}</b> personas, ${etaText(all)}. Siguiente track en <b>${all.days} ${all.days===1?'día':'días'}</b>.` : '';
+  $('#tEta').innerHTML = !t ? tr('Elige a una persona para poder trackearla.')
+    : !t.profile ? tr('El primer track de <b>@{u}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.', {u: esc(t.u)})
+    : all && all.disabled ? tr('Trackear todo: {x}.', {x: esc(tr(all.disabled))})
+    : all ? tr(all.days === 1 ? 'Trackear todo (tus listas + @{u}): <b>{n}</b> personas, {t}. Siguiente track en <b>{d} día</b>.' : 'Trackear todo (tus listas + @{u}): <b>{n}</b> personas, {t}. Siguiente track en <b>{d} días</b>.', {u: esc(t.u), n: num(all.people), t: etaText(all), d: all.days}) : '';
 }
 $('#tSave').onclick = async ()=>{
   const r = await pywebview.api.set_target($('#tIn').value);
@@ -1461,7 +1463,7 @@ async function renderTarget(){
   renderTargetSetup();
   const t = state.target, body = $('#tBody');
   if(!t){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">🔎</div>Escribe el @ de una persona para empezar a trackearla.</div>`; return; }
-  if(!t.profile){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">⏳</div>Se trackeará a <b style="color:var(--txt)">@${esc(t.u)}</b> en tu próximo track.</div>`; return; }
+  if(!t.profile){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">⏳</div>${tr('Se trackeará a <b style="color:var(--txt)">@{u}</b> en tu próximo track.', {u: esc(t.u)})}</div>`; return; }
   if(!targetData){
     body.innerHTML = '<div class="card empty" style="margin-top:12px">Cargando…</div>';
     try { targetData = await pywebview.api.get_target(); } catch(e) { targetData = null; }
@@ -1511,7 +1513,7 @@ function renderTPane(){
       if((p.name||'') !== (h.name||'')) c.push(`cambió su nombre a "${esc(h.name)}"`);
       if(p.pic && h.pic && p.pic !== h.pic) c.push('cambió su foto de perfil');
       if(p.private !== h.private) c.push(h.private ? 'puso su perfil en privado' : 'puso su perfil en público');
-      return c.length ? `<div class="card"><span class="d">${fmtFecha(h.fecha)}</span><span>${c.join(' · ')}</span></div>` : null; }).filter(Boolean).reverse();
+      return c.length ? `<div class="card"><span class="d">${fmtFecha(h.fecha)}</span><span>${c.map(x=>tr(x)).join(' · ')}</span></div>` : null; }).filter(Boolean).reverse();
     pane.innerHTML = (fd || gd ? `<p class="sub">Cambios entre el ${fmtFecha((fd||gd).from)} y el ${fmtFecha((fd||gd).to)}.</p>
       <div class="cols two">
         ${fd ? col('ok', `Empezaron a seguir a @${u}`, fd.added, (f,i)=>userCard(f, '', i*22, false)) : ''}
@@ -1562,7 +1564,7 @@ window.onImportResult = r=>{
   busy(false);
   if(!r.ok){ toast(r.error, true); return; }
   applyState(r.state);
-  if(r.close) setTimeout(()=>toast(`Círculo íntimo sincronizado con Instagram: ${r.close.total} ${r.close.total === 1 ? 'persona' : 'personas'}` +
+  if(r.close) setTimeout(()=>toast(tr(r.close.total === 1 ? 'Círculo íntimo sincronizado con Instagram: {n} persona' : 'Círculo íntimo sincronizado con Instagram: {n} personas', {n: r.close.total}) +
     (r.close.added || r.close.removed ? ` (+${r.close.added} −${r.close.removed})` : '')), 1200);
   const box = $('#result'); box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
   if(r.datesOnly){
@@ -1594,7 +1596,7 @@ document.addEventListener('keydown', e=>{
 document.addEventListener('fullscreenchange', ()=>{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); });
 
 /* ---------- ajustes ---------- */
-const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true, onlineCounter: true};
+const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true, onlineCounter: true, lang: 'es'};
 var ui = {...UI_DEF, ...(()=>{ try { return JSON.parse(localStorage.getItem('igt-ui') || '{}'); } catch(e){ return {}; } })()};
 /* ventana adaptada a la pantalla: si 1311 x 784 no cabe, se encoge ventana y contenido en la misma proporcion */
 const PREVIEW_FIT = parseFloat(new URLSearchParams(location.search).get('fit')) || null;   // solo para previsualizar
@@ -1622,6 +1624,12 @@ function applyUi(){
 }
 function loadUi(saved){ ui = {...UI_DEF, ...saved}; localStorage.setItem('igt-ui', JSON.stringify(ui)); applyUi(); }
 async function setUi(key, value){
+  if(key === 'lang'){   // cambiar de idioma: se guarda y se recarga la interfaz en el nuevo idioma
+    if((ui.lang || 'es') === value) return;
+    ui.lang = value; localStorage.setItem('igt-ui', JSON.stringify(ui));
+    try { await pywebview.api.set_ui({lang: value}); } catch(e) {}
+    sessionStorage.setItem('igt-reopen-settings', '1'); location.reload(); return;
+  }
   ui[key] = value; localStorage.setItem('igt-ui', JSON.stringify(ui)); applyUi(); renderSettings();
   try { if(pywebview.api.set_ui) await pywebview.api.set_ui({[key]: value}); } catch(e) {}
 }
@@ -1648,6 +1656,8 @@ function renderSettings(){
   spanel.innerHTML = `<header><h3>Ajustes</h3><button class="x" title="Cerrar">✕</button></header>
   <div class="body">
     <h5>Apariencia</h5>
+    <div class="row"><div class="lbl"><b>Idioma · Language</b><small data-noi18n>Español / English</small></div>
+      <div class="opts" data-noi18n><button class="opt${ui.lang!=='en'?' on':''}" data-k="lang" data-v="es">Español</button><button class="opt${ui.lang==='en'?' on':''}" data-k="lang" data-v="en">English</button></div></div>
     <div class="row"><div class="lbl"><b>Tamaño</b><small>Letras y tarjetas, todo junto</small></div></div>
     <div class="opts sizes">${SIZES.map(([v,n,px])=>`<button class="opt${ui.scale===v?' on':''}" data-k="scale" data-v="${v}"><span style="font-size:${px}px">A</span>&nbsp;${n}</button>`).join('')}</div>
     <div class="row" style="margin-top:6px"><div class="lbl"><b>Tema</b><small>Color del fondo y de las tarjetas</small></div></div>
@@ -1707,7 +1717,9 @@ $('#supportBtn').onclick = ()=>{
 window.addEventListener('pywebviewready', async ()=>{
   const s = await pywebview.api.get_state();
   if(!PREVIEW_FIT && s.fit) fitFactor = s.fit;   // el tamaño con el que se abrio, para no parpadear
+  if((s.ui && s.ui.lang || 'es') !== LANG){ loadUi(s.ui); location.reload(); return; }   // el idioma guardado manda
   applyState(s); fitToScreen();
+  if(sessionStorage.getItem('igt-reopen-settings')){ sessionStorage.removeItem('igt-reopen-settings'); setTimeout(openSettings, 200); }
   if(s.updatesConfigured && s.tutorialDone) setTimeout(()=>updateFlow(false, true), 1500);
 });
 

@@ -104,6 +104,16 @@ def num_es(n):
     return f"{n:,}".replace(",", ".")
 
 
+def ui_lang():
+    """Idioma elegido en Ajustes: "es" (por defecto) o "en". Los textos de la interfaz se traducen en ui/i18n.js;
+    aqui solo lo que no pasa por la interfaz (ventanas de Windows, archivos exportados)."""
+    return "en" if (load_config().get("ui") or {}).get("lang") == "en" else "es"
+
+
+def _l(es, en):
+    return en if ui_lang() == "en" else es
+
+
 def ts_of(fname):
     m = SNAP_RE.match(fname)
     return m.group(2) if m else ""
@@ -892,7 +902,7 @@ class InstagramSession:
             return
         self.closed = False
         self.loaded.clear()
-        self.win = webview.create_window("Instagram · inicia sesión", "https://www.instagram.com/",
+        self.win = webview.create_window(_l("Instagram · inicia sesión", "Instagram · sign in"), "https://www.instagram.com/",
                                          width=460, height=760, hidden=True, background_color="#000000")
         self.win.events.loaded += self.loaded.set
         self.win.events.closed += self._on_closed
@@ -1467,7 +1477,8 @@ class Api:
     def pick_file(self):
         res = self._window.create_file_dialog(
             webview.FileDialog.OPEN,
-            file_types=("Export de Instagram (*.zip;*.json;*.html)", "Todos los archivos (*.*)"))
+            file_types=(_l("Export de Instagram", "Instagram export") + " (*.zip;*.json;*.html)",
+                        _l("Todos los archivos", "All files") + " (*.*)"))
         return self.import_path(res[0]) if res else None
 
     # ---- recordatorio de track (lo activa el usuario; viene apagado)
@@ -1490,9 +1501,10 @@ class Api:
         rel = st.get("relations") or {}
         g_snaps = list_snapshots("following")
         following = load_snapshot(g_snaps[-1])[1] if g_snaps else []
-        lists = {"followers": ("Seguidores", st["current"]), "following": ("Seguidos", following),
-                 "mutual": ("Mutuos", rel.get("mutual") or []), "notBack": ("No te siguen de vuelta", rel.get("notBack") or []),
-                 "fans": ("No sigues de vuelta", rel.get("fans") or [])}
+        lists = {"followers": (_l("Seguidores", "Followers"), st["current"]), "following": (_l("Seguidos", "Following"), following),
+                 "mutual": (_l("Mutuos", "Mutuals"), rel.get("mutual") or []),
+                 "notBack": (_l("No te siguen de vuelta", "Not following you back"), rel.get("notBack") or []),
+                 "fans": (_l("No sigues de vuelta", "You don't follow back"), rel.get("fans") or [])}
         if kind not in lists:
             return {"ok": False, "error": "Lista desconocida."}
         title, people = lists[kind]
@@ -1530,7 +1542,7 @@ class Api:
     def set_ui(self, ui):
         allowed = {"scale": {"0.9", "1", "1.12", "1.25"}, "theme": {"gray", "oled", "slate", "warm"},
                    "motion": {"full", "reduced"}, "confirmOpen": {True, False}, "reminder": {True, False},
-                   "onlineCounter": {True, False}}
+                   "onlineCounter": {True, False}, "lang": {"es", "en"}}
         cur = load_config().get("ui") or {}
         for k, ok in allowed.items():
             if k in (ui or {}) and ui[k] in ok:
@@ -1587,7 +1599,7 @@ class Api:
         if not asset or _ver(latest) <= _ver(APP_VERSION):
             return res
         notes = release_notes(rel)
-        res["latest"] = {"version": latest, "notes": notes[:8] or ["Mejoras y correcciones"],
+        res["latest"] = {"version": latest, "notes": notes[:8] or ["Mejoras y correcciones"], "notesEn": release_notes_en(rel),
                          "sizeMB": round(asset.get("size", 0) / 1e6, 1), "url": asset.get("browser_download_url"),
                          "size": asset.get("size", 0), "digest": asset.get("digest") or ""}
         self._update = res["latest"]
@@ -1611,7 +1623,7 @@ class Api:
                 continue
             out.append({"version": str(rel.get("tag_name", "")).lstrip("vV"),
                         "date": rel.get("published_at") or rel.get("created_at") or "",
-                        "notes": release_notes(rel)})
+                        "notes": release_notes(rel), "notesEn": release_notes_en(rel)})
         out.sort(key=lambda x: _ver(x["version"]), reverse=True)
         return {"ok": True, "releases": out, "current": APP_VERSION}
 
@@ -1890,6 +1902,12 @@ def release_notes(rel):
     return notes[:8] or ["Mejoras y correcciones"]
 
 
+def release_notes_en(rel):
+    """Lineas "+ ..." del texto de una release: las mismas novedades en inglés (la app las muestra en inglés).
+    Se usa "+" para que las versiones anteriores a la 1.2, que solo leen "- " y "* ", no las mezclen con el español."""
+    return [ln.strip()[2:].strip() for ln in (rel.get("body") or "").splitlines() if ln.strip().startswith("+ ")][:8]
+
+
 def track_pace(total):
     """Ritmo del track segun cuantas personas hay que leer (seguidores + seguidos)."""
     for limit, page, long_, every, between in PACE_TIERS:
@@ -1982,18 +2000,23 @@ def cancel_reminder():
 def export_rows(people):
     """Filas para exportar: @, nombre, verificado, desde, etiqueta, fijado, enlace e ID."""
     labels = load_labels()
-    cats = {c["id"]: c["name"] for c in labels.get("categories", [])}
+    en = ui_lang() == "en"
+    builtin_en = {"close": "Close friends", "family": "Family", "partner": "Partner"}
+    cats = {c["id"]: (builtin_en.get(c["id"], c["name"]) if en and c.get("builtin") else c["name"])
+            for c in labels.get("categories", [])}
+    yes = "Yes" if en else "Sí"
     rows = []
     for p in people:
         key = f"id:{p['id']}" if p.get("id") else f"u:{p['u'].lower()}"
-        rows.append(["@" + p["u"], p.get("name") or "", "Sí" if p.get("v") else "",
+        rows.append(["@" + p["u"], p.get("name") or "", yes if p.get("v") else "",
                      datetime.fromtimestamp(p["t"]).strftime("%Y-%m-%d") if p.get("t") else "",
-                     cats.get(labels.get("tags", {}).get(key), ""), "Sí" if key in labels.get("pins", []) else "",
+                     cats.get(labels.get("tags", {}).get(key), ""), yes if key in labels.get("pins", []) else "",
                      p.get("href") or f"https://www.instagram.com/{p['u']}", p.get("id") or ""])
     return rows
 
 
 EXPORT_HEAD = ["Usuario", "Nombre", "Verificado", "Desde", "Etiqueta", "Fijado", "Enlace", "ID"]
+EXPORT_HEAD_EN = ["Username", "Name", "Verified", "Since", "Tag", "Pinned", "Link", "ID"]
 
 
 def export_people(people, path, fmt, title):
@@ -2001,8 +2024,8 @@ def export_people(people, path, fmt, title):
     if fmt == "csv":   # ; y BOM: Excel en español lo abre bien con tildes y columnas
         import csv
         with open(path, "w", encoding="utf-8-sig", newline="") as fh:
-            w = csv.writer(fh, delimiter=";")
-            w.writerow(EXPORT_HEAD)
+            w = csv.writer(fh, delimiter="," if ui_lang() == "en" else ";")   # Excel en inglés separa con comas
+            w.writerow(EXPORT_HEAD_EN if ui_lang() == "en" else EXPORT_HEAD)
             w.writerows(rows)
         return
     from openpyxl import Workbook
@@ -2010,7 +2033,7 @@ def export_people(people, path, fmt, title):
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31]
-    ws.append(EXPORT_HEAD)
+    ws.append(EXPORT_HEAD_EN if ui_lang() == "en" else EXPORT_HEAD)
     for r in rows:
         ws.append(r)
     for c in ws[1]:
@@ -2089,13 +2112,15 @@ def main():
         if already_running():
             return
         ok = ctypes.windll.user32.MessageBoxW(
-            None, "Ya terminó la espera: puedes volver a hacer track.\n\n¿Abrir FollowLog ahora?",
+            None, _l("Ya terminó la espera: puedes volver a hacer track.\n\n¿Abrir FollowLog ahora?",
+               "The wait is over: you can track again.\n\nOpen FollowLog now?"),
             "FollowLog", 0x04 | 0x40 | 0x40000)   # Si/No, informacion, siempre encima
         if ok != 6:    # 6 = Si
             return
     if already_running():
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, "FollowLog ya está abierto.\nBúscalo en la barra de tareas.",
+        ctypes.windll.user32.MessageBoxW(None, _l("FollowLog ya está abierto.\nBúscalo en la barra de tareas.",
+                                            "FollowLog is already open.\nLook for it in the taskbar."),
                                          "FollowLog", 0x40)
         return
     migrate_legacy_data()
