@@ -41,7 +41,7 @@ APP_VERSION = "1.0.0"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
 # contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
 # Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
-COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or None
+COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or "https://ig-tracker-contador.willig.workers.dev"
 WINDOW_SIZE = (1311, 784)   # tamaño fijo de la ventana principal (px a escala 100 % de Windows)
 COOLDOWN_DAYS = 3
 # ritmo de las peticiones: pausado y variable, como alguien que baja por la lista sin prisa
