@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>IG Tracker · cómo se ve en distintos monitores</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b0b0d;color:#ececef;font:14px/1.4 "Segoe UI",system-ui,sans-serif;padding:28px 30px 40px}
+  h1{font-size:22px;margin-bottom:4px} .sub{color:#8c8c95;margin-bottom:22px}
+  .grid{display:grid;grid-template-columns:repeat(2, 1fr);gap:26px 30px}
+  .card h3{font-size:15px;margin-bottom:2px}
+  .card p{color:#8c8c95;font-size:12.5px;margin-bottom:10px}
+  .card p b{color:#ececef}
+  .tag{display:inline-block;padding:1px 8px;border-radius:7px;font-size:11.5px;font-weight:700;margin-left:6px}
+  .tag.full{background:rgba(111,207,151,.15);color:#6fcf97} .tag.small{background:rgba(240,160,48,.15);color:#f0a030}
+  /* el monitor: dibujado a escala */
+  .monitor{position:relative;border-radius:10px;border:6px solid #2a2a2e;box-shadow:0 10px 30px rgba(0,0,0,.5);overflow:hidden;
+    background:radial-gradient(120% 90% at 20% 10%, #2b3445, #11141a 55%, #0b0c10)}
+  .taskbar{position:absolute;left:0;right:0;bottom:0;background:rgba(32,32,36,.92);border-top:1px solid rgba(255,255,255,.06)}
+  .taskbar i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:38%;height:46%;border-radius:4px;
+    background:repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 7%, transparent 7% 10%)}
+  .win{position:absolute;border:1px solid #3a3a40;background:#141416;box-shadow:0 8px 28px rgba(0,0,0,.55);overflow:hidden}
+  .titlebar{position:absolute;left:0;right:0;top:0;background:#202024;display:flex;align-items:center;color:#d4d4d8}
+  .titlebar .ctrls{margin-left:auto;display:flex;height:100%}
+  .titlebar .ctrls span{display:grid;place-items:center;color:#d4d4d8}
+  .titlebar .ctrls .off{opacity:.25}
+  .frame{position:absolute;left:0;border:0;transform-origin:0 0;background:#141416}
+  .legend{margin-top:26px;color:#8c8c95;font-size:12.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>IG Tracker en distintos monitores</h1>
+<p class="sub">La ventana mide 1311 × 784. Si no cabe, se reduce en proporción (ventana y contenido) para que se vea entera. Dibujado a escala, con la app real dentro.</p>
+<div class="grid" id="grid"></div>
+<p class="legend">Verde: se ve al tamaño normal. Naranja: la ventana y su contenido se reducen en proporción para caber.
+  «Espacio útil» es la pantalla menos la barra de tareas, teniendo en cuenta la escala de Windows.</p>
+<script>
+  const BASE = [1311, 784], TASKBAR = 48, TITLE = 31, CARD_W = 640;
+  const MONS = [
+    ['Tu monitor', '1920 × 1080 · escala 100 %', 1920, 1080, 1],
+    ['Monitor 2K', '2560 × 1440 · escala 100 %', 2560, 1440, 1],
+    ['Portátil común', '1366 × 768 · escala 100 %', 1366, 768, 1],
+    ['Pantalla 720p', '1280 × 720 · escala 100 %', 1280, 720, 1],
+    ['Portátil Full HD', '1920 × 1080 · escala 150 %', 1920, 1080, 1.5],
+    ['Monitor antiguo', '1024 × 768 · escala 100 %', 1024, 768, 1],
+  ];
+  // misma formula que usa la app (ui/index.html → screenFit)
+  const fitOf = (aw, ah) => Math.max(0.45, Math.floor(Math.min(1, (aw - 24) / BASE[0], (ah - 24) / BASE[1]) * 100) / 100);
+
+  const grid = document.getElementById('grid');
+  MONS.forEach(([name, spec, pw, ph, sc], i) => {
+    const lw = Math.round(pw / sc), lh = Math.round(ph / sc), aw = lw, ah = lh - TASKBAR;
+    const f = fitOf(aw, ah), ww = Math.round(BASE[0] * f), wh = Math.round(BASE[1] * f);
+    const k = CARD_W / lw;                         // escala del dibujo
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>${name}<span class="tag ${f < 1 ? 'small' : 'full'}">${f < 1 ? 'Ventana al ' + Math.round(f * 100) + ' %' : 'Tamaño normal'}</span></h3>
+      <p>${spec} · espacio útil <b>${aw} × ${ah}</b> · ventana <b>${ww} × ${wh}</b></p>
+      <div class="monitor" style="width:${CARD_W + 12}px;height:${Math.round(lh * k) + 12}px">
+        <div class="taskbar" style="height:${TASKBAR * k}px"><i></i></div>
+        <div class="win" style="left:${(aw - ww) / 2 * k}px;top:${(ah - wh) / 2 * k}px;width:${ww * k}px;height:${wh * k}px">
+          <div class="titlebar" style="height:${TITLE * k}px;font-size:${12 * k}px;padding-left:${10 * k}px">IG Tracker
+            <div class="ctrls">${['–', '□', '✕'].map((c, j) => `<span class="${j === 1 ? 'off' : ''}" style="width:${46 * k}px;font-size:${12 * k}px">${c}</span>`).join('')}</div></div>
+          <iframe class="frame" id="f${i}" src="../ui/index.html?fit=${f}" style="top:${TITLE * k}px;width:${ww - 2}px;height:${wh - TITLE - 2}px;transform:scale(${k})"></iframe>
+        </div>
+      </div>`;
+    grid.appendChild(card);
+    const fr = card.querySelector('iframe');
+    fr.onload = async () => {
+      const w = fr.contentWindow, d = fr.contentDocument;
+      await new Promise(r => { const s = d.createElement('script'); s.src = '_mock.js?' + Date.now(); s.onload = r; d.head.appendChild(s); });
+      w.pywebview = {api: {get_state: async () => w.__R.state, open_url: () => {}, get_live_count: async () => ({online: false, count: 3}), set_ui: async x => x}};
+      w.dispatchEvent(new Event('pywebviewready'));
+    };
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>IG Tracker</title>
+<style>
+  :root{
+    --bg:#141416; --panel:#1b1b1e; --panel2:#222226; --line:#2d2d32; --line2:#3a3a40;
+    --txt:#ececef; --mut:#8c8c95; --main:#a1a1aa; --main-hi:#e4e4e7;
+    --ok:#6fcf97; --bad:#eb7a7a; --info:#9db4cf;
+    --z:1;
+  }
+  /* temas de fondo (Ajustes → Tema). "gray" es el de siempre */
+  :root[data-theme="oled"]{--bg:#000000; --panel:#0e0e10; --panel2:#16161a; --line:#232327; --line2:#303036}
+  :root[data-theme="slate"]{--bg:#0f141b; --panel:#161d26; --panel2:#1d2530; --line:#283342; --line2:#36435a; --mut:#8b97a8; --main:#9fb0c8}
+  :root[data-theme="warm"]{--bg:#17130f; --panel:#1f1a15; --panel2:#28221b; --line:#362e25; --line2:#463b30; --mut:#9e9385; --main:#b5a795}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;transition:background .3s}
+  /* tamaño de la interfaz (Ajustes → Tamaño): se escala todo junto para que no se descuadre */
+  .app{display:flex;flex-direction:column;height:calc(100% / var(--z));zoom:var(--z)}
+  /* animaciones reducidas (Ajustes → Animaciones) */
+  body.reduced .user, body.reduced .stat, body.reduced .card, body.reduced .col, body.reduced .hrow,
+  body.reduced .chart, body.reduced .hero, body.reduced .result{animation:none !important}
+  body.reduced section{transition:none}
+  body.reduced nav .pill, body.reduced .seg .spill{transition-duration:.15s}
+  button{font-family:inherit}
+
+  /* ---------- cabecera ---------- */
+  header{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:1px solid var(--line)}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+  .logo i{width:28px;height:28px;border-radius:8px;border:2px solid var(--main);display:grid;place-items:center}
+  .logo i::after{content:"";width:10px;height:10px;border:2px solid var(--main);border-radius:50%}
+  nav{position:relative;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;margin-left:auto}
+  nav button{position:relative;z-index:1;background:none;border:0;color:var(--mut);font-weight:600;font-size:13.5px;padding:7px 16px;border-radius:8px;cursor:pointer;transition:color .25s}
+  nav button.on{color:var(--txt)}
+  /* pastilla de las pestañas: efecto cristal (sin refraccion) y un pequeño estiramiento al moverse */
+  nav .pill, .seg .spill{position:absolute;top:3px;bottom:3px;border-radius:9px;
+    background:linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 50%, rgba(255,255,255,.09));
+    -webkit-backdrop-filter:blur(8px) saturate(150%);backdrop-filter:blur(8px) saturate(150%);
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.42), inset 0 -1px 0 rgba(255,255,255,.06), inset 0 0 10px rgba(255,255,255,.04), 0 4px 12px rgba(0,0,0,.35);
+    transition:left .5s cubic-bezier(.35,1.4,.45,1), width .5s cubic-bezier(.35,1.4,.45,1)}
+  nav .pill::before, .seg .spill::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:radial-gradient(120% 80% at 18% 0%, rgba(255,255,255,.22), rgba(255,255,255,0) 60%)}
+  nav .pill::after, .seg .spill::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;padding:1px;
+    background:linear-gradient(135deg, rgba(255,255,255,.5), rgba(255,255,255,0) 35%, rgba(255,255,255,0) 70%, rgba(255,255,255,.22));
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  nav .pill.squish, .seg .spill.squish{animation:squish .5s cubic-bezier(.3,1.3,.5,1)}
+  @keyframes squish{35%{transform:scaleX(1.12) scaleY(.86)}70%{transform:scaleX(.97) scaleY(1.04)}}
+  nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--main-hi);color:var(--bg);font-size:11px;line-height:18px;animation:pop .4s}
+
+  main{flex:1;position:relative;overflow:hidden}
+  section{position:absolute;inset:0;overflow-y:auto;padding:26px 30px 40px;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .3s,transform .3s}
+  section.on{opacity:1;transform:none;pointer-events:auto}
+  section::-webkit-scrollbar{width:10px} section::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:3px solid var(--bg)}
+  h2{font-size:21px;margin-bottom:3px;font-weight:700} .sub{color:var(--mut);margin-bottom:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+
+  /* ---------- botones ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 24px;border:0;border-radius:11px;background:var(--main-hi);color:#141416;font-weight:700;font-size:14px;cursor:pointer;transition:transform .15s,background .2s,opacity .2s}
+  .btn:hover{background:#fff;transform:translateY(-1px)} .btn:active{transform:scale(.97)}
+  .btn:disabled{background:var(--panel2);color:var(--mut);cursor:not-allowed;transform:none;border:1px solid var(--line)}
+  .btn.ghost{background:transparent;color:var(--txt);border:1px solid var(--line2);font-weight:600;padding:8px 15px}
+  .btn.ghost:hover{background:var(--panel2)}
+  .link{background:none;border:0;color:var(--mut);font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .link:hover{color:var(--txt)}
+
+  /* ---------- track ---------- */
+  .hero{display:flex;align-items:center;gap:22px;padding:24px 28px;animation:pop .45s}
+  .hero .ring{flex:none;width:62px;height:62px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;position:relative}
+  .hero .ring svg{width:27px;height:27px;stroke:var(--main)}
+  .hero.running .ring{border-color:transparent}
+  .hero.running .ring::before{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:var(--main-hi);border-right-color:var(--main);animation:spin 1s linear infinite}
+  .hero .info{flex:1;min-width:0}
+  .hero .info b{display:block;font-size:17px;margin-bottom:2px}
+  .hero .info span{color:var(--mut)}
+  .hero .act{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .hero .btn{min-width:170px;padding:13px 26px;font-size:15px}
+  .prog{height:6px;border-radius:6px;background:var(--panel2);overflow:hidden;margin-top:12px;display:none}
+  .prog i{display:block;height:100%;width:0;background:var(--main-hi);border-radius:6px;transition:width .5s ease}
+  .hero.running .prog,.hero.cool .prog{display:block}
+  .hero.cool .prog i{background:var(--main)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+  .stat{padding:15px 18px;animation:pop .45s backwards}
+  .stat:nth-child(2){animation-delay:.06s}.stat:nth-child(3){animation-delay:.12s}.stat:nth-child(4){animation-delay:.18s}.stat:nth-child(5){animation-delay:.24s}
+  .stat small{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.6px}
+  .stat div{font-size:28px;font-weight:700;margin-top:3px}
+  .stat .date{font-size:15px;font-weight:600;margin-top:9px}
+  .stat .hint{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+  .up{color:var(--ok)} .down{color:var(--bad)}
+  @keyframes pop{from{opacity:0;transform:translateY(10px)}}
+
+  .result{margin-top:14px;padding:16px 20px;display:none;align-items:center;gap:16px;animation:pop .4s}
+  .result.show{display:flex}
+  .result .big{font-size:28px}
+  .result p{color:var(--mut)}
+  .result .btn{margin-left:auto}
+
+  /* ---------- grafico ---------- */
+  .chart{margin-top:14px;padding:18px 20px 12px;animation:pop .45s backwards .2s}
+  .chart .ch{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+  .chart .ch b{font-size:14.5px}
+  .chart .ch span{color:var(--mut);font-size:12.5px}
+  .chart .ch .delta{margin-left:auto;font-weight:700;font-size:13px}
+  #chart{position:relative;height:230px}
+  #chart svg{display:block;width:100%;height:100%;overflow:visible}
+  #chart .grid line{stroke:var(--line);stroke-dasharray:3 4}
+  #chart .grid text,#chart .xl text{fill:var(--mut);font-size:11px}
+  #chart .area{fill:var(--main-hi);opacity:0;transition:opacity .9s .5s}
+  #chart.drawn .area{opacity:.06}
+  #chart .ln{fill:none;stroke:var(--main-hi);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  #chart .pt{fill:var(--main-hi);stroke:var(--panel);stroke-width:2;transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+  #chart.drawn .pt{transform:scale(1)}
+  #chart .lab{fill:var(--txt);font-size:12.5px;font-weight:700;opacity:0;transition:opacity .4s}
+  #chart .lab.sub{fill:var(--mut);font-weight:600;font-size:11.5px}
+  #chart.drawn .lab{opacity:1}
+  #chart .cross{stroke:var(--line2);stroke-width:1;opacity:0}
+  #chart .hot{fill:transparent}
+  .tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:8px 11px;font-size:12.5px;white-space:nowrap;opacity:0;transform:translate(-50%,-100%);transition:opacity .15s;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+  .tip b{display:block;font-size:14px}
+  .tip span{color:var(--mut)}
+  .chart .note{color:var(--mut);font-size:12.5px;text-align:center;margin-top:2px}
+
+  .drop{margin-top:14px;display:flex;align-items:center;gap:14px;padding:16px 20px;border:1.5px dashed var(--line2);border-radius:16px;color:var(--mut);transition:all .2s}
+  .drop.over{border-color:var(--main-hi);background:var(--panel);color:var(--txt);transform:scale(1.01)}
+  .drop svg{width:22px;height:22px;stroke:var(--main);flex:none}
+  .drop b{color:var(--txt);font-weight:600}
+  .drop .btn{margin-left:auto}
+  .drop.busy svg{animation:spin 1s linear infinite}
+  details{margin-top:10px;color:var(--mut);font-size:13px;padding:0 4px}
+  summary{cursor:pointer} details ol{margin:8px 0 0 20px} details li{margin:3px 0} details li b{color:var(--txt);font-weight:600}
+
+  /* ---------- listas ---------- */
+  .tools{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .search{flex:1;min-width:220px;position:relative}
+  .search input{width:100%;padding:10px 14px 10px 38px;border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:14px "Segoe UI";outline:none;transition:border .2s}
+  .search input:focus{border-color:var(--main)}
+  .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:15px;stroke:var(--mut)}
+  select{padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:14px "Segoe UI";outline:none;cursor:pointer}
+  .count{color:var(--mut);margin-left:auto}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+  .user{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;cursor:pointer;transition:transform .18s,border-color .18s,background .18s;animation:pop .35s backwards}
+  .user:hover{transform:translateY(-2px);border-color:var(--line2);background:var(--panel2)}
+  .av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;color:var(--txt);background:var(--panel2);border:1px solid var(--line2);text-transform:uppercase;overflow:hidden}
+  .av img{width:100%;height:100%;object-fit:cover}
+  .user .nm{min-width:0;flex:1}
+  .user .nm b,.user .nm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .user .nm span{color:var(--mut);font-size:12.5px}
+  .vf{width:15px;height:15px;vertical-align:-2.5px;margin-left:5px;flex:none}
+  .cfb{width:15px;height:15px;vertical-align:-2.5px;margin-left:5px;flex:none}
+  .menu .mi .cfb, .chips .cfb{width:14px;height:14px;margin:0 1px;vertical-align:middle}
+
+  /* fijados (estrella) y etiquetas (fondo del color de la categoria) */
+  .user{position:relative}
+  .user .star{flex:none;width:16px;height:16px;margin:0 -4px 0 -2px}
+  .user.tagged{background:color-mix(in srgb, var(--tc) 13%, var(--panel));border-color:color-mix(in srgb, var(--tc) 42%, var(--line))}
+  .user.tagged:hover{background:color-mix(in srgb, var(--tc) 19%, var(--panel2))}
+  .user .ctag{display:flex;align-items:center;gap:5px;color:var(--txt) !important;opacity:.85;margin-top:1px}
+  .user .ctag i{width:7px;height:7px;border-radius:50%;background:var(--tc)}
+  .user.still{animation:none}
+  .user .more{flex:none;width:28px;height:28px;margin-right:-4px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-size:18px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s,background .15s}
+  .user:hover .more,.user.menu-open .more{opacity:1}
+  .user .more:hover,.user.menu-open .more{background:rgba(255,255,255,.08);color:var(--txt)}
+
+  .menu{position:fixed;z-index:60;width:230px;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.5);animation:menuIn .14s ease-out}
+
+  /* cristal con refraccion: menu ⋯ y ventana de abrir perfil */
+  .glassy{isolation:isolate;
+    background:linear-gradient(145deg, rgba(255,255,255,.13), rgba(255,255,255,.04) 45%, rgba(255,255,255,.07)) !important;
+    -webkit-backdrop-filter:url(#refract) blur(16px) saturate(170%) brightness(1.05);
+    backdrop-filter:url(#refract) blur(16px) saturate(170%) brightness(1.05);
+    border:1px solid rgba(255,255,255,.16) !important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.42), inset 0 -1px 0 rgba(255,255,255,.07), inset 0 0 18px rgba(255,255,255,.05), 0 16px 40px rgba(0,0,0,.5) !important}
+  .glassy::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+    background:radial-gradient(120% 70% at 15% 0%, rgba(255,255,255,.2), rgba(255,255,255,0) 55%)}
+  .glassy::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;padding:1px;
+    background:linear-gradient(135deg, rgba(255,255,255,.5), rgba(255,255,255,0) 30%, rgba(255,255,255,0) 70%, rgba(255,255,255,.22));
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  .menu.glassy{border-radius:16px}
+  .menu.glassy .mi:hover{background:rgba(255,255,255,.09)}
+  .menu.glassy .msep{background:rgba(255,255,255,.12)}
+  .menu.glassy .mnew input{background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.16)}
+  .dialog.glassy{position:relative;border-radius:26px}
+  .dialog.glassy .btn.ghost{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.18)}
+  .overlay.clear{background:rgba(10,10,12,.3);-webkit-backdrop-filter:none;backdrop-filter:none}
+  @keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+  .menu .mi{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--txt);font-size:13.5px;text-align:left;cursor:pointer}
+  .menu .mi:hover{background:rgba(255,255,255,.06)}
+  .menu .mi span{flex:1}
+  .menu .mi .star{width:16px;height:16px}
+  .menu .mi i{width:12px;height:12px;border-radius:50%;flex:none;margin:0 2px}
+  .menu .mi i.none{border:1.5px solid var(--mut);background:none}
+  .menu .mi i.plus{width:16px;height:16px;margin:0;font-style:normal;color:var(--mut);font-size:16px;line-height:14px;text-align:center}
+  .menu .ok{color:var(--ok)}
+  .menu .del{font-style:normal;color:var(--mut);font-size:11px;padding:2px 5px;border-radius:5px;opacity:0}
+  .menu .mi:hover .del{opacity:1} .menu .del:hover{background:var(--line);color:var(--bad)}
+  .menu .msep{height:1px;background:var(--line);margin:5px 4px}
+  .menu .mlabel{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:4px 10px 2px}
+  .menu .mnew{padding:6px 6px 4px}
+  .menu .mnew input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--txt);font:13.5px "Segoe UI";outline:none}
+  .menu .mnew input:focus{border-color:var(--main)}
+  .menu .sw{display:flex;flex-wrap:wrap;gap:7px;margin:10px 2px}
+  .menu .sw button{width:20px;height:20px;border-radius:50%;border:0;cursor:pointer;box-shadow:0 0 0 2px var(--panel2);transition:transform .12s}
+  .menu .sw button.on{box-shadow:0 0 0 2px var(--panel2),0 0 0 4px var(--main-hi);transform:scale(1.05)}
+  .menu .mnew .btn{width:100%;padding:8px;font-size:13px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}
+  .chips button{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--mut);font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s}
+  .chips button:hover{color:var(--txt);border-color:var(--line2)}
+  .chips button.on{color:var(--txt);background:var(--panel2);border-color:var(--main)}
+  .chips button i{width:8px;height:8px;border-radius:50%}
+  .chips .star{width:13px;height:13px}
+
+  /* ventana centrada (confirmaciones y actualizaciones) */
+  .overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(8,8,10,.6);backdrop-filter:blur(3px);animation:fadeIn .18s ease-out}
+  .overlay.out{animation:fadeOut .18s ease-in forwards}
+  @keyframes fadeIn{from{opacity:0}} @keyframes fadeOut{to{opacity:0}}
+  .dialog{width:390px;max-width:calc(100vw - 40px);background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:26px 26px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.55);animation:dlgIn .28s cubic-bezier(.3,1.4,.5,1)}
+  .overlay.out .dialog{animation:dlgOut .18s ease-in forwards}
+  @keyframes dlgIn{from{opacity:0;transform:translateY(10px) scale(.96)}} @keyframes dlgOut{to{opacity:0;transform:scale(.97)}}
+  .dialog h3{font-size:17px;margin:12px 0 4px}
+  .dialog p{color:var(--mut);font-size:13.5px}
+  .dialog .acts{display:flex;gap:10px;margin-top:22px}
+  .dialog .acts .btn{flex:1;padding:11px 14px}
+  .dialog .spin{width:46px;height:46px;margin:4px auto 0;border-radius:50%;border:3px solid var(--line2);border-top-color:var(--main-hi);animation:spin .9s linear infinite}
+  .dialog .okc{width:50px;height:50px;margin:0 auto;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb, var(--ok) 16%, var(--panel));color:var(--ok);font-size:24px;animation:pop .35s}
+  .dialog .ico{width:50px;height:50px;margin:0 auto;border-radius:14px;border:2px solid var(--main);display:grid;place-items:center}
+  .dialog .ico::after{content:"";width:16px;height:16px;border:2px solid var(--main);border-radius:50%}
+  .dialog .notes{text-align:left;margin:16px 0 0;padding:12px 14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;font-size:13px;color:var(--txt);list-style:none}
+  .dialog .notes li{padding:3px 0 3px 18px;position:relative}
+  .dialog .notes li::before{content:"";position:absolute;left:3px;top:10px;width:6px;height:6px;border-radius:50%;background:var(--main)}
+  .dialog .bar{height:7px;border-radius:7px;background:var(--panel2);overflow:hidden;margin:18px 0 8px}
+  .dialog .bar i{display:block;height:100%;width:0;background:var(--main-hi);border-radius:7px;transition:width .25s linear}
+  .dialog .mb{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .dialog .pav{width:74px;height:74px;margin:0 auto;font-size:26px}
+  .dialog .pname{display:flex;align-items:center;justify-content:center;gap:2px}
+  .dialog .demo{display:inline-block;margin-top:14px;font-size:11px;color:var(--mut);border:1px dashed var(--line2);border-radius:6px;padding:2px 8px}
+
+  /* version en la esquina, con punto naranja si hay actualizacion pendiente */
+  .ver{position:fixed;left:14px;bottom:10px;z-index:40;display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:9px;border:1px solid transparent;background:rgba(20,20,22,.85);color:var(--mut);font-size:11.5px;cursor:pointer;transition:all .2s}
+  .ver:hover{color:var(--txt);border-color:var(--line2);background:var(--panel)}
+  .ver .dot{width:8px;height:8px;border-radius:50%;background:#f0a030;box-shadow:0 0 0 0 rgba(240,160,48,.6);animation:pulse 1.8s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(240,160,48,0)}100%{box-shadow:0 0 0 0 rgba(240,160,48,0)}}
+  .app.restarting{transition:opacity .45s, filter .45s;opacity:0;filter:blur(4px)}
+  /* indicador de aperturas de hoy, con luz verde parpadeante */
+  .live{display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;color:var(--mut);animation:pop .5s}
+  .live b{color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums}
+  .ldot{width:8px;height:8px;border-radius:50%;background:#3ddc84;box-shadow:0 0 0 0 rgba(61,220,132,.6);animation:liveBlink 1.6s ease-in-out infinite}
+  @keyframes liveBlink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(61,220,132,.55)}50%{opacity:.35;box-shadow:0 0 0 5px rgba(61,220,132,0)}}
+  /* ---------- apoyar ---------- */
+  .support{display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--panel);
+    color:var(--txt);font-size:13px;font-weight:600;cursor:pointer;transition:all .2s}
+  .support svg{width:15px;height:15px;fill:#eb7a8f;transition:transform .35s cubic-bezier(.3,1.8,.5,1)}
+  .support:hover{border-color:var(--line2);background:var(--panel2)} .support:hover svg{transform:scale(1.25)}
+  .dialog .heart{width:62px;height:62px;margin:0 auto 6px;border-radius:50%;display:grid;place-items:center;
+    background:color-mix(in srgb, #eb7a8f 16%, transparent);animation:beat 1.6s ease-in-out infinite}
+  .dialog .heart svg{width:30px;height:30px;fill:#eb7a8f}
+  @keyframes beat{0%,60%,100%{transform:scale(1)}15%{transform:scale(1.12)}30%{transform:scale(1)}45%{transform:scale(1.08)}}
+  .dialog .soon{display:inline-block;margin-top:16px;padding:6px 14px;border-radius:20px;font-size:12px;color:var(--mut);border:1px dashed var(--line2)}
+
+  /* ---------- ajustes ---------- */
+  .gear{width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;cursor:pointer;transition:all .2s}
+  .gear svg{width:18px;height:18px;stroke:var(--mut);transition:transform .5s cubic-bezier(.3,1.4,.5,1), stroke .2s}
+  .gear:hover{border-color:var(--line2);background:var(--panel2)} .gear:hover svg{stroke:var(--txt);transform:rotate(60deg)}
+  .sback{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s}
+  .sback.show{opacity:1;pointer-events:auto}
+  .settings{position:fixed;top:0;right:0;bottom:0;z-index:91;width:min(380px,100vw);background:var(--panel);border-left:1px solid var(--line2);
+    box-shadow:-20px 0 50px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .38s cubic-bezier(.3,1.15,.5,1);display:flex;flex-direction:column}
+  .settings.show{transform:none}
+  .settings header{border:0;padding:20px 22px 10px}
+  .settings header h3{font-size:18px}
+  .settings .x{margin-left:auto;width:32px;height:32px;border-radius:9px;border:0;background:transparent;color:var(--mut);font-size:16px;cursor:pointer}
+  .settings .x:hover{background:var(--panel2);color:var(--txt)}
+  .settings .body{flex:1;overflow-y:auto;padding:4px 22px 28px}
+  .settings .body::-webkit-scrollbar{width:8px} .settings .body::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+  .settings h5{font-size:11.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);margin:22px 0 10px}
+  .settings .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .settings .row:last-child{border-bottom:0}
+  .settings .row .lbl{flex:1} .settings .row .lbl b{display:block;font-weight:600;font-size:13.5px} .settings .row .lbl small{color:var(--mut);font-size:12px}
+  .opts{display:flex;gap:6px;flex-wrap:wrap}
+  .opt{padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--mut);font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s}
+  .opt:hover{color:var(--txt)} .opt.on{color:var(--txt);border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}
+  .sizes .opt{display:flex;align-items:baseline;gap:2px;padding:7px 12px}
+  .themes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .theme{border-radius:12px;border:1px solid var(--line);padding:10px;cursor:pointer;text-align:left;font-size:12.5px;font-weight:600;color:var(--txt);transition:all .15s}
+  .theme.on{border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}
+  .theme .sw{display:flex;gap:4px;margin-bottom:8px} .theme .sw i{flex:1;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,.08)}
+  .switch{position:relative;width:42px;height:24px;border-radius:12px;background:var(--line2);border:0;cursor:pointer;transition:background .2s;flex:none}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+  .switch.on{background:var(--ok)} .switch.on::after{transform:translateX(18px)}
+  .sbtn{padding:7px 12px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--txt);font-size:12.5px;font-weight:600;cursor:pointer}
+  .sbtn:hover{background:var(--panel2)} .sbtn.danger:hover{color:var(--bad);border-color:var(--bad)}
+  .settings .foot{color:var(--mut);font-size:11.5px;margin-top:18px;line-height:1.5}
+  .help{position:fixed;left:122px;bottom:10px;z-index:40;width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);background:rgba(20,20,22,.85);color:var(--mut);font-weight:700;font-size:13px;cursor:pointer;transition:all .2s}
+  .help:hover{color:var(--txt);background:var(--panel)}
+  .user .nm small.simtxt{display:block;color:#d4b44a;font-size:10px;letter-spacing:.6px;text-transform:uppercase;margin-top:1px}
+  section{padding-bottom:56px !important}
+
+  .watch{margin-top:8px;display:flex;flex-direction:column;gap:3px}
+  .watch div{display:flex;align-items:center;gap:6px;color:var(--txt);font-size:13px}
+  .watch .star{width:14px;height:14px}
+  .watch i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .user .nm small{color:var(--mut);font-size:11.5px}
+  .tag{font-size:10px;font-weight:700;padding:3px 7px;border-radius:6px;letter-spacing:.5px;background:var(--panel2);border:1px solid var(--line2);color:var(--ok)}
+  .sentinel{height:40px}
+  .empty{text-align:center;padding:50px 24px;color:var(--mut)}
+  .empty .e{font-size:38px;margin-bottom:10px;opacity:.8}
+  .empty .btn{margin-top:18px}
+  .empty p{max-width:520px;margin:0 auto}
+
+  /* ---------- relaciones ---------- */
+  .rstats{grid-template-columns:repeat(5,1fr);margin-top:0}
+  .moves{display:grid;grid-template-columns:repeat(4,1fr);margin-top:12px;overflow:hidden;animation:pop .45s backwards .15s}
+  .mv{padding:14px 18px;border-right:1px solid var(--line)} .mv:last-child{border-right:0}
+  .mv small{color:var(--mut);font-size:12px;display:block}
+  .mv b{font-size:22px;font-weight:700}
+  .mv .na{color:var(--mut);font-size:15px;font-weight:600}
+  .moves-note{color:var(--mut);font-size:12px;margin:8px 4px 0}
+  .seg{position:relative;display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;margin:22px 0 14px;gap:2px}
+  .seg button{position:relative;z-index:1;background:none;border:0;color:var(--mut);font-weight:600;font-size:13px;padding:8px 14px;border-radius:8px;cursor:pointer;transition:color .3s}
+  .seg button:hover{color:var(--txt)}
+  .seg button.on{color:var(--txt)}
+  .seg em{font-style:normal;color:var(--mut);margin-left:6px;font-weight:500}
+  .rexp{color:var(--mut);font-size:13px;margin:-6px 0 14px}
+
+  /* ---------- cambios ---------- */
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cols.two{grid-template-columns:repeat(2,1fr)}
+  .col{display:flex;flex-direction:column;max-height:440px;overflow:hidden;animation:pop .4s backwards}
+  .col:nth-child(2){animation-delay:.06s}.col:nth-child(3){animation-delay:.12s}
+  .col h3{display:flex;align-items:center;gap:9px;padding:13px 16px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
+  .col h3 .d{width:8px;height:8px;border-radius:50%}
+  .col.ok .d{background:var(--ok)} .col.bad .d{background:var(--bad)} .col.info .d{background:var(--info)}
+  .col h3 em{font-style:normal;margin-left:auto;font-size:12.5px;color:var(--mut);background:var(--panel2);padding:1px 9px;border-radius:8px}
+  .col .list{overflow-y:auto;padding:6px} .col .list::-webkit-scrollbar{width:8px} .col .list::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+  .col .user{border:0;background:transparent;padding:8px} .col .user:hover{background:var(--panel2);transform:none}
+  .col .user.tagged{background:color-mix(in srgb, var(--tc) 13%, var(--panel))}
+  .col .none{color:var(--mut);text-align:center;padding:26px 10px;font-size:13px}
+
+  h4{margin:28px 0 10px;font-size:14px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+  .hist{display:flex;flex-direction:column;gap:6px}
+  .hrow{display:flex;align-items:center;gap:14px;padding:11px 16px;animation:pop .35s backwards;transition:opacity .3s,transform .3s}
+  .hrow.gone{opacity:0;transform:translateX(30px)}
+  .hrow .d{font-weight:600;min-width:160px} .hrow .t{color:var(--mut);min-width:200px}
+  .hrow .o{color:var(--mut);font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hrow .dl{display:flex;gap:10px;font-weight:600;font-size:13px;min-width:200px}
+  .hrow .dl i{font-style:normal;color:var(--mut);font-weight:400}
+  .hrow .p{color:var(--ok)} .hrow .m{color:var(--bad)} .hrow .r{color:var(--info)}
+  .hrow .x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:12.5px;padding:5px 10px;border-radius:7px}
+  .hrow .x:hover{background:var(--panel2);color:var(--bad)}
+
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--panel2);border:1px solid var(--line2);padding:12px 20px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.45);transition:transform .4s cubic-bezier(.6,.05,.2,1.25);z-index:50;max-width:80%}
+  .toast.show{transform:translate(-50%,0)} .toast.err{border-color:var(--bad);padding-right:46px;user-select:text}
+  .toast small{display:block;color:var(--mut);font-size:11.5px;margin-top:3px}
+  .toast .tx{position:absolute;top:8px;right:10px;background:none;border:0;color:var(--mut);font-size:14px;cursor:pointer;padding:4px 6px;border-radius:6px}
+  .toast .tx:hover{background:var(--line);color:var(--txt)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><i></i>IG Tracker</div>
+    <div class="live" id="live" hidden title=""><span class="ldot"></span><span id="liveText"></span></div>
+    <nav>
+      <div class="pill" id="pill"></div>
+      <button data-tab="track" class="on">Track</button>
+      <button data-tab="followers">Seguidores</button>
+      <button data-tab="relations">Relaciones</button>
+      <button data-tab="changes">Cambios<span class="badge" id="chBadge" hidden></span></button>
+    </nav>
+    <button class="support" id="supportBtn" title="Apoyar IG Tracker"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg>Apoyar</button>
+    <button class="gear" id="gearBtn" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </header>
+
+  <main>
+    <!-- ================= TRACK ================= -->
+    <section id="track" class="on">
+      <h2>Track</h2>
+      <p class="sub">Lee quién te sigue y a quién sigues, y lo compara con el track anterior.</p>
+
+      <div class="card hero" id="hero">
+        <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+        <div class="info">
+          <b id="hTitle">Listo para hacer track</b>
+          <span id="hSub">Se abrirá Instagram para que inicies sesión.</span>
+          <div class="prog"><i id="hBar"></i></div>
+        </div>
+        <div class="act">
+          <button class="btn" id="trackBtn">Track</button>
+          <button class="link" id="logoutBtn" hidden>Cerrar sesión de Instagram</button>
+        </div>
+      </div>
+
+      <div class="card result" id="result"></div>
+
+      <div class="stats">
+        <div class="card stat"><small>Seguidores</small><div id="sTotal">0</div></div>
+        <div class="card stat"><small>Te siguieron</small><div id="sAdd" class="up">0</div></div>
+        <div class="card stat"><small>Te dejaron de seguir</small><div id="sRem" class="down">0</div></div>
+        <div class="card stat"><small>Último track</small><p class="date" id="sDate">—</p></div>
+      </div>
+
+      <div class="card chart">
+        <div class="ch"><b>Seguidores por track</b><span id="chartSub"></span><span class="delta" id="chartDelta"></span></div>
+        <div id="chart"></div>
+        <p class="note" id="chartNote" hidden></p>
+      </div>
+
+      <div class="drop" id="drop">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <div><b id="dropTitle">¿Tienes el .zip de Instagram?</b><br><span>Arrástralo aquí como alternativa al track automático. No gasta el cooldown.</span></div>
+        <button class="btn ghost" id="pickBtn">Elegir archivo</button>
+      </div>
+      <details>
+        <summary>¿Cómo pido el .zip?</summary>
+        <ol>
+          <li>Instagram → <b>Centro de cuentas → Tu información y permisos → Descargar tu información</b>.</li>
+          <li><b>Parte de tu información</b> → solo <b>Seguidores y seguidos</b>.</li>
+          <li>Intervalo <b>Desde el principio</b>, formato <b>JSON</b>.</li>
+        </ol>
+      </details>
+    </section>
+
+    <!-- ================= SEGUIDORES ================= -->
+    <section id="followers">
+      <h2>Tus seguidores</h2>
+      <p class="sub">Según el último track. Haz clic en alguien para abrir su perfil.</p>
+      <div class="tools">
+        <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" placeholder="Buscar por @ o nombre…"></label>
+        <select id="sort">
+          <option value="new">Más recientes primero</option>
+          <option value="old">Más antiguos primero</option>
+          <option value="az">A → Z</option>
+          <option value="ver">Solo verificados</option>
+        </select>
+        <span class="count" id="fCount"></span>
+      </div>
+      <div class="chips" id="fChips"></div>
+      <div class="grid" id="fGrid"></div>
+      <div class="sentinel" id="fSentinel"></div>
+    </section>
+
+    <!-- ================= RELACIONES ================= -->
+    <section id="relations">
+      <h2>Relaciones</h2>
+      <p class="sub" id="rSub">Cruza quién te sigue con a quién sigues.</p>
+      <div id="rEmpty"></div>
+      <div id="rBody" hidden>
+        <div class="stats rstats">
+          <div class="card stat"><small>Seguidores</small><div id="rFollowers">0</div></div>
+          <div class="card stat"><small>Seguidos</small><div id="rFollowing">0</div></div>
+          <div class="card stat"><small>Mutuos</small><div id="rMutual">0</div><span class="hint">Os seguís los dos</span></div>
+          <div class="card stat"><small>No te siguen de vuelta</small><div id="rNotBack">0</div><span class="hint">Los sigues tú, ellos no</span></div>
+          <div class="card stat"><small>No sigues de vuelta</small><div id="rFans">0</div><span class="hint">Te siguen, tú no</span></div>
+        </div>
+        <div class="card moves">
+          <div class="mv"><small>Te siguieron</small><b id="mvAdd"></b></div>
+          <div class="mv"><small>Te dejaron de seguir</small><b id="mvRem"></b></div>
+          <div class="mv"><small>Seguiste a</small><b id="mvFAdd"></b></div>
+          <div class="mv"><small>Dejaste de seguir a</small><b id="mvFRem"></b></div>
+        </div>
+        <p class="moves-note" id="mvNote"></p>
+
+        <div class="seg" id="seg">
+          <div class="spill" id="segPill"></div>
+          <button data-k="notBack" class="on">No te siguen de vuelta<em id="segNotBack"></em></button>
+          <button data-k="fans">No sigues de vuelta<em id="segFans"></em></button>
+          <button data-k="mutual">Mutuos<em id="segMutual"></em></button>
+        </div>
+        <p class="rexp" id="rExp"></p>
+        <div class="tools">
+          <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="rq" placeholder="Buscar por @ o nombre…"></label>
+          <span class="count" id="rCount"></span>
+        </div>
+        <div class="chips" id="rChips"></div>
+        <div class="grid" id="rGrid"></div>
+        <div class="sentinel" id="rSentinel"></div>
+      </div>
+    </section>
+
+    <!-- ================= CAMBIOS ================= -->
+    <section id="changes">
+      <h2>Quién te siguió y quién se fue</h2>
+      <p class="sub" id="chSub">Compara un track con el anterior.</p>
+      <div class="tools"><select id="cmp"></select><button class="btn ghost" id="folderBtn" style="margin-left:auto">Abrir carpeta de respaldos</button></div>
+      <div id="chBody"></div>
+      <div id="chFollowing"></div>
+      <h4>Historial</h4>
+      <div class="hist" id="hist"></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<!-- filtro de refraccion del cristal: deforma un poco lo que hay detras -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="refract" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="34" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<button class="ver" id="ver" title="Buscar actualizaciones"><span id="verText">Versión —</span><span class="dot" id="verDot" hidden></span></button>
+<button class="help" id="helpBtn" title="Ver el tutorial">?</button>
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let state = {history: [], diffs: [], followingDiffs: [], current: [], photos: {}, relations: null};
+let newSet = new Set();
+let running = false;
+
+/* ---------- utilidades ---------- */
+const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const fmtTs = t => { const d = new Date(t*1000); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+function fmtFecha(s){ const [d,h] = s.split(/[ T]/); const [y,m,dd] = d.split('-').map(Number); return `${dd} ${MONTHS[m-1]} ${y}, ${h.slice(0,5)}`; }
+function fmtCorta(s){ const [y,m,dd] = s.split(/[ T]/)[0].split('-').map(Number); return `${dd} ${MONTHS[m-1]}`; }
+const keyOf = f => f.id ? 'id:'+f.id : 'u:'+f.u.toLowerCase();
+const num = n => Number(n).toLocaleString('es');
+const signed = (n, neg=false) => n ? (neg ? '−' : '+') + num(n) : '0';
+
+function avatar(f){
+  const src = f.id && state.photos[f.id];
+  if (src) return `<div class="av"><img src="${src}" alt=""></div>`;
+  return `<div class="av">${esc((f.u.replace(/[^a-z0-9]/gi,'')[0]) || '?')}</div>`;
+}
+// insignia de cuenta verificada: sello ondulado con un check
+const VERIF = (()=>{
+  const pts = []; for(let i=0;i<24;i++){ const a = Math.PI*2*i/24 - Math.PI/2, r = i%2 ? 10.2 : 12; pts.push((12+r*Math.cos(a)).toFixed(2)+','+(12+r*Math.sin(a)).toFixed(2)); }
+  return `<svg class="vf" viewBox="0 0 24 24" aria-label="Verificada"><title>Cuenta verificada</title><polygon points="${pts.join(' ')}" fill="#4a9eff" stroke="#4a9eff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+})();
+/* insignia de "Circulo intimo": estrella blanca en un circulo verde */
+const CLOSE = '<svg class="cfb" viewBox="0 0 24 24" aria-label="Círculo íntimo"><title>Círculo íntimo</title><circle cx="12" cy="12" r="11" fill="#2fb35e"/><path d="M12 5.6l1.9 3.9 4.3.6-3.1 3 .7 4.3L12 15.4l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#fff"/></svg>';
+const catIcon = c => c.id === 'close' ? CLOSE : `<i style="background:${c.color}"></i>`;
+
+/* ---------- fijados y etiquetas ---------- */
+const STAR = '<svg class="star" viewBox="0 0 24 24" aria-label="Fijado"><title>Fijado</title><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="#f5c518"/></svg>';
+const SWATCHES = ['#e0607e','#e5534b','#e8913a','#d9b43a','#4cb782','#3bb6b0','#4a9eff','#9b6cf0','#8c8c95'];
+const L = () => state.labels || {pins: [], categories: [], tags: {}};
+function labelOf(f){
+  const k = keyOf(f), l = L();
+  return {k, pinned: l.pins.includes(k), cat: l.categories.find(c => c.id === l.tags[k]) || null};
+}
+const pinnedFirst = list => { const p = [], r = []; list.forEach(f => (labelOf(f).pinned ? p : r).push(f)); return p.concat(r); };
+function passFilter(f, filt){
+  if(filt === 'all') return true;
+  const {pinned, cat} = labelOf(f);
+  return filt === 'pin' ? pinned : !!cat && cat.id === filt;
+}
+let still = false;   // al cambiar una etiqueta se repinta sin la animacion de entrada
+
+function userCard(f, extra, delay=0, showNew=true){
+  const {k, pinned, cat} = labelOf(f);
+  const line2 = f.name ? `<span>@${esc(f.u)}</span>` : '';
+  const title = (f.name ? esc(f.name) : '@'+esc(f.u)) + (f.v ? VERIF : '') + (cat && cat.id === 'close' ? CLOSE : '');
+  const small = extra ?? (f.t ? 'Desde ' + fmtTs(f.t) : '');
+  const ctag = (cat ? `<small class="ctag"><i></i>${esc(cat.name)}</small>` : '') + (f.sim ? '<small class="simtxt">Simulación</small>' : '');
+  return `<div class="user${cat ? ' tagged' : ''}${still ? ' still' : ''}" data-key="${esc(k)}" data-href="${esc(f.href)}"
+      style="animation-delay:${delay}ms;${cat ? `--tc:${cat.color}` : ''}">
+    ${pinned ? STAR : ''}${avatar(f)}<div class="nm"><b>${title}</b>${line2}${small ? `<small>${small}</small>` : ''}${ctag}</div>
+    ${showNew && newSet.has(k) ? '<span class="tag">NUEVO</span>' : ''}
+    <button class="more" title="Fijar o etiquetar" aria-label="Opciones">⋯</button></div>`;
+}
+
+/* menu ⋯ de cada tarjeta */
+const menu = document.createElement('div'); menu.className = 'menu glassy'; menu.hidden = true; document.body.appendChild(menu);
+let menuKey = null;
+function closeMenu(){ menu.hidden = true; menuKey = null; document.querySelectorAll('.user.menu-open').forEach(u=>u.classList.remove('menu-open')); }
+function openMenu(btn){
+  const card = btn.closest('.user'); menuKey = card.dataset.key;
+  document.querySelectorAll('.user.menu-open').forEach(u=>u.classList.remove('menu-open')); card.classList.add('menu-open');
+  drawMenu();
+  const r = btn.getBoundingClientRect(); menu.hidden = false;
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  menu.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+}
+function drawMenu(newOpen=false){
+  const l = L(), pinned = l.pins.includes(menuKey), cur = l.tags[menuKey];
+  menu.innerHTML = `
+    <button class="mi" data-act="pin">${STAR}<span>${pinned ? 'Quitar de fijados' : 'Fijar'}</span></button>
+    <div class="msep"></div><div class="mlabel">Etiqueta</div>
+    ${l.categories.map(c => `<button class="mi" data-act="tag" data-cat="${c.id}">${catIcon(c)}<span>${esc(c.name)}</span>
+       ${cur === c.id ? '<b class="ok">✓</b>' : ''}${c.builtin ? '' : `<em class="del" data-del="${c.id}" title="Borrar categoría">✕</em>`}</button>`).join('')}
+    ${cur ? '<button class="mi" data-act="untag"><i class="none"></i><span>Quitar etiqueta</span></button>' : ''}
+    <div class="msep"></div>
+    ${newOpen ? `<div class="mnew"><input id="ncName" maxlength="24" placeholder="Nombre de la categoría">
+        <div class="sw">${SWATCHES.map((c,i)=>`<button data-col="${c}" class="${i===0?'on':''}" style="background:${c}"></button>`).join('')}</div>
+        <button class="btn" data-act="create">Crear y asignar</button></div>`
+      : '<button class="mi" data-act="new"><i class="plus">+</i><span>Nueva categoría…</span></button>'}`;
+  if(newOpen){ const i = $('#ncName'); i.focus(); i.onkeydown = e=>{ if(e.key==='Enter') menu.querySelector('[data-act="create"]').click(); }; }
+}
+async function applyLabels(l, msg){
+  state.labels = l; still = true;
+  const sec = document.querySelector('section.on')?.id;
+  if(sec === 'followers') renderFollowers(true);
+  if(sec === 'relations') renderRelations(true);
+  if(sec === 'changes') renderChanges();
+  still = false;
+  if(msg) toast(msg);
+}
+menu.addEventListener('click', async e=>{
+  e.stopPropagation();
+  const sw = e.target.closest('[data-col]');
+  if(sw){ menu.querySelectorAll('.sw button').forEach(b=>b.classList.toggle('on', b===sw)); return; }
+  const del = e.target.closest('[data-del]');
+  if(del){
+    const c = L().categories.find(x=>x.id===del.dataset.del);
+    if(!confirm(`¿Borrar la categoría "${c.name}"? Se quitará de todas las personas que la tengan.`)) return;
+    await applyLabels(await pywebview.api.delete_category(c.id), `Categoría "${c.name}" borrada`); drawMenu(); return;
+  }
+  const b = e.target.closest('[data-act]'); if(!b || !menuKey) return;
+  const act = b.dataset.act, key = menuKey;
+  if(act === 'new'){ drawMenu(true); return; }
+  if(act === 'create'){
+    const name = $('#ncName').value.trim(), color = menu.querySelector('.sw .on')?.dataset.col;
+    const r = await pywebview.api.add_category(name, color);
+    if(!r.ok){ toast(r.error, true); return; }
+    await applyLabels(await pywebview.api.set_tag(key, r.id), `Categoría "${name}" creada`); closeMenu(); return;
+  }
+  if(act === 'pin'){ const on = !L().pins.includes(key); await applyLabels(await pywebview.api.set_pin(key, on), on ? 'Fijado ★' : 'Quitado de fijados'); }
+  if(act === 'tag') await applyLabels(await pywebview.api.set_tag(key, b.dataset.cat));
+  if(act === 'untag') await applyLabels(await pywebview.api.set_tag(key, null));
+  closeMenu();
+});
+document.addEventListener('mousedown', e=>{ if(!menu.hidden && !e.target.closest('.menu') && !e.target.closest('.more')) closeMenu(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeMenu(); });
+document.addEventListener('scroll', e=>{ if(!menu.hidden && !e.target.closest?.('.menu')) closeMenu(); }, true);
+
+/* fila de filtros: Todos · ★ Fijados · etiquetas */
+function renderChips(box, current, onPick){
+  const l = L();
+  box.innerHTML = [['all','Todos',''], ['pin','Fijados', STAR], ...l.categories.map(c=>[c.id, c.name, catIcon(c)])]
+    .map(([id, name, icon]) => `<button data-f="${id}" class="${current===id?'on':''}">${icon}${esc(name)}</button>`).join('');
+  box.onclick = e=>{ const b = e.target.closest('[data-f]'); if(b) onPick(b.dataset.f); };
+}
+function countUp(el, to){
+  const from = +el.dataset.v || 0; el.dataset.v = to; const t0 = performance.now();
+  const step = n => { const p = Math.min(1,(n-t0)/650), e = 1-Math.pow(1-p,3);
+    el.textContent = num(Math.round(from+(to-from)*e)); if(p<1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+let toastT;
+function toast(msg, err=false, logged=false){
+  const t=$('#toast'); clearTimeout(toastT);
+  t.innerHTML = esc(msg) + (logged ? '<small>Este error queda guardado en datos\\registro.txt</small>' : '') + (err ? '<button class="tx" title="Cerrar">✕</button>' : '');
+  t.className='toast show'+(err?' err':'');
+  if(!err) toastT=setTimeout(()=>t.className='toast',4500);
+}
+document.addEventListener('click', e=>{ if(e.target.closest('.tx')) $('#toast').className='toast err'; });
+
+/* lista larga que se va pintando al hacer scroll */
+function lazyList(grid, sentinel, root){
+  let items=[], shown=0, card=()=>'';
+  const more = ()=>{ const chunk = items.slice(shown, shown+120);
+    grid.insertAdjacentHTML('beforeend', chunk.map((f,i)=>card(f, Math.min(i,30)*16)).join('')); shown += chunk.length; };
+  new IntersectionObserver(es=>{ if(es[0].isIntersecting && shown && shown<items.length) more(); }, {root}).observe(sentinel);
+  return { set(list, fn, emptyHtml, keep=false){
+    const want = keep ? Math.max(120, shown) : 120;   // keep: repinta lo mismo que ya se veia, sin saltar el scroll
+    items=list; card=fn; shown=0; grid.innerHTML = list.length ? '' : emptyHtml;
+    while(list.length && shown < Math.min(want, list.length)) more();
+  } };
+}
+
+/* ---------- pestañas ---------- */
+function movePill(){ const b=$('nav button.on'), p=$('#pill'); p.style.left=b.offsetLeft+'px'; p.style.width=b.offsetWidth+'px'; }
+function go(tab){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on', s.id===tab));
+  movePill();
+  const pill = $('#pill'); pill.classList.remove('squish'); void pill.offsetWidth; pill.classList.add('squish');
+  if(tab==='track') renderChart(true);
+  if(tab==='followers') renderFollowers();
+  if(tab==='relations') renderRelations();
+  if(tab==='changes'){ renderChanges(); $('#chBadge').hidden = true; }
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
+window.addEventListener('resize', ()=>{ movePill(); renderChart(false); });
+document.addEventListener('click', e=>{
+  const more = e.target.closest('.more');
+  if(more){ e.stopPropagation(); (!menu.hidden && menuKey === more.closest('.user').dataset.key) ? closeMenu() : openMenu(more); return; }
+  if(e.target.closest('.menu')) return;
+  const u = e.target.closest('.user');
+  if(u){ if(ui.confirmOpen === false){ if(window.pywebview) pywebview.api.open_url(u.dataset.href); } else confirmOpen(u); }
+});
+
+/* ---------- ventana centrada reutilizable ---------- */
+let dlg = null, dlgKeys = null;
+function showDialog(html, keys={}, opts={}){
+  if(!dlg){
+    dlg = document.createElement('div');
+    dlg.addEventListener('mousedown', e=>{ if(e.target === dlg && dlgKeys?.Escape) dlgKeys.Escape(); });
+    document.body.appendChild(dlg);
+  }
+  // glass: ventana de cristal con un fondo mas claro y sin desenfocar, para que se vea lo que hay detras
+  dlg.className = 'overlay' + (opts.glass ? ' clear' : ''); dlgKeys = keys;
+  dlg.innerHTML = `<div class="dialog${opts.glass ? ' glassy' : ''}">${html}</div>`;
+  return dlg.querySelector('.dialog');
+}
+function closeDialog(){
+  if(!dlg) return;
+  const d = dlg; dlg = null; dlgKeys = null;
+  d.classList.add('out'); setTimeout(()=>d.remove(), 190);
+}
+document.addEventListener('keydown', e=>{ if(dlgKeys && dlgKeys[e.key]){ e.preventDefault(); dlgKeys[e.key](); } });
+
+/* ---------- confirmar antes de abrir un perfil ---------- */
+function confirmOpen(card){
+  const href = card.dataset.href, handle = '@' + (href.replace(/\/+$/,'').split('/').pop() || '');
+  const av = card.querySelector('.av').outerHTML.replace('class="av"', 'class="av pav"');
+  const name = card.querySelector('.nm b').innerHTML;
+  const open = ()=>{ closeDialog(); if(window.pywebview) pywebview.api.open_url(href); };
+  const d = showDialog(`${av}
+    <h3 class="pname">${name}</h3><p>${esc(handle)}</p>
+    <p style="margin-top:14px;color:var(--txt)">¿Quieres abrir este perfil en Instagram?</p>
+    <p style="font-size:12.5px">Se abrirá en tu navegador.</p>
+    <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button><button class="btn" data-a="yes">Abrir perfil</button></div>`,
+    {Escape: closeDialog, Enter: open}, {glass: true});
+  d.querySelector('[data-a=no]').onclick = closeDialog;
+  d.querySelector('[data-a=yes]').onclick = open;
+}
+
+/* ---------- actualizaciones ---------- */
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+let pendingUpdate = null;              // version que el usuario dejo para "mas tarde"
+function setVersionLabel(v){
+  $('#verText').textContent = `Versión ${v || state.version || '—'}`;
+  $('#verDot').hidden = !pendingUpdate;
+  $('#ver').title = pendingUpdate ? `Actualización v${pendingUpdate.version} disponible` : 'Buscar actualizaciones';
+}
+const DEMO_UPDATE = {version: '1.1.0', sizeMB: 38.4, notes: [
+  'Nuevo: fijados ★ y etiquetas con color',
+  'Nuevo: check de cuentas verificadas',
+  'Mejorado: gráfico de seguidores',
+  'Arreglado: la interfaz ya no se queda en una versión vieja']};
+
+async function updateFlow(demo=false, auto=false){
+  if(dlg) return;
+  if(auto){   // al abrir la app: busca en silencio y solo muestra la ventana si hay una version nueva
+    let r = null; try { r = await Promise.race([pywebview.api.check_update(), sleep(6000).then(()=>null)]); } catch(e) {}
+    if(!r || !r.latest || dlg || document.body.classList.contains('tut-on')){ if(r && r.latest){ pendingUpdate = r.latest; setVersionLabel(); } return; }
+  }
+  const tag = demo ? '<span class="demo">Simulación · no se instala nada</span>' : '';
+  showDialog(`<div class="spin"></div><h3>Verificando si hay actualizaciones…</h3><p>Versión actual ${esc(state.version || '')}</p>${tag}`);
+  let info;
+  if(demo){ await sleep(1600); info = DEMO_UPDATE; }
+  else {
+    const t0 = Date.now();
+    let r = null; try { r = await Promise.race([pywebview.api.check_update(), sleep(4000).then(()=>null)]); } catch(e) {}
+    await sleep(Math.max(0, 1200 - (Date.now() - t0)));   // que se llegue a leer el mensaje
+    info = r && r.latest ? r.latest : null;
+  }
+  if(!info){
+    showDialog(`<div class="okc">✓</div><h3>Estás al día</h3><p>Tienes la última versión (${esc(state.version || '')}).</p>`, {Escape: closeDialog, Enter: closeDialog});
+    await sleep(1500); closeDialog(); return;
+  }
+  const d = showDialog(`<div class="ico"></div><h3>Hay una nueva versión: v${esc(info.version)}</h3>
+    <p>Tienes la ${esc(state.version || '')}. Tus datos y tu sesión no se tocan.</p>
+    <ul class="notes">${info.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+    <div class="acts"><button class="btn ghost" data-a="later">Más tarde</button><button class="btn" data-a="go">Actualizar</button></div>${tag}`,
+    {Escape: ()=>later(), Enter: ()=>go()});
+  const later = ()=>{ pendingUpdate = info; setVersionLabel(); closeDialog(); };
+  const go = async ()=>{
+    if(running){ toast('Hay un track en marcha: actualiza cuando termine.'); later(); return; }
+    pendingUpdate = null;
+    const d2 = showDialog(`<div class="ico"></div><h3>Actualizando a v${esc(info.version)}…</h3><p>Descargando la nueva versión</p>
+      <div class="bar"><i></i></div><div class="mb">0 de ${info.sizeMB.toLocaleString('es')} MB</div>${tag}`);
+    const bar = d2.querySelector('.bar i'), mb = d2.querySelector('.mb');
+    if(!demo){   // actualizacion real: descarga, comprueba e instala (el instalador cierra y reabre la app)
+      const mbs = n => (n / 1e6).toFixed(1).replace('.', ',');
+      window.onUpdateEvent = (kind, p)=>{
+        if(kind === 'progress' && p.total){ bar.style.width = (p.got / p.total * 100).toFixed(1) + '%'; mb.textContent = `${mbs(p.got)} de ${mbs(p.total)} MB`; }
+        if(kind === 'installing') showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>Instalando la v${esc(info.version)}. IG Tracker se abrirá de nuevo en un momento.</p>`);
+        if(kind === 'error'){ closeDialog(); pendingUpdate = info; setVersionLabel(); toast(p.error, true, true); }
+      };
+      const r = await pywebview.api.start_update();
+      if(!r.ok){ closeDialog(); pendingUpdate = info; setVersionLabel(); toast(r.error, true); }
+      return;
+    }
+    for(let got = 0; got < info.sizeMB; ){
+      await sleep(90); got = Math.min(info.sizeMB, got + info.sizeMB * (0.015 + Math.random()*0.035));
+      bar.style.width = (got / info.sizeMB * 100).toFixed(1) + '%';
+      mb.textContent = `${got.toFixed(1).replace('.', ',')} de ${info.sizeMB.toLocaleString('es')} MB`;
+    }
+    d2.querySelector('p').textContent = 'Instalando…'; await sleep(900);
+    showDialog(`<div class="spin"></div><h3>Reiniciando…</h3><p>IG Tracker se abrirá de nuevo en un momento.</p>${tag}`);
+    await sleep(1300);
+    if(!demo) return;   // en la version real, aqui se cierra la app y la abre el instalador
+    closeDialog(); document.querySelector('.app').classList.add('restarting'); $('#ver').style.opacity = 0;
+    await sleep(1100);
+    document.querySelector('.app').classList.remove('restarting'); $('#ver').style.opacity = '';
+    setVersionLabel(info.version);
+    showDialog(`<div class="okc">✓</div><h3>Actualizado a v${esc(info.version)}</h3><p>Ya tienes la última versión.</p>
+      <div class="acts"><button class="btn" data-a="ok">Listo</button></div>${tag}`, {Escape: endDemo, Enter: endDemo});
+    dlg.querySelector('[data-a=ok]').onclick = endDemo;
+  };
+  const endDemo = ()=>{ closeDialog(); setVersionLabel(); if(demo) toast('Fin de la simulación: sigues en la versión ' + state.version); };
+  d.querySelector('[data-a=later]').onclick = later;
+  d.querySelector('[data-a=go]').onclick = go;
+}
+$('#ver').onclick = ()=> updateFlow(!!pendingUpdate?.demo);
+// simulacion: Ctrl + Shift + U
+document.addEventListener('keydown', e=>{
+  if(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'u'){ e.preventDefault(); DEMO_UPDATE.demo = true; updateFlow(true); }
+});
+
+/* ---------- estado general ---------- */
+const lastDiff = () => state.diffs[0] && state.history[0] && state.diffs[0].file === state.history[0].file ? state.diffs[0] : null;
+const lastFDiff = () => state.history[0] ? state.followingDiffs.find(d=>d.ts===state.history[0].ts) || null : null;
+
+function applyState(s){
+  state = s;
+  const last = lastDiff();
+  newSet = new Set(last ? last.added.map(keyOf) : []);
+  countUp($('#sTotal'), s.current.length);
+  countUp($('#sAdd'), last ? last.added.length : 0);
+  countUp($('#sRem'), last ? last.removed.length : 0);
+  $('#sDate').textContent = s.history[0] ? fmtFecha(s.history[0].fecha) : 'Aún no hay tracks';
+  if(s.ui) loadUi(s.ui);
+  setVersionLabel();
+  renderHero();
+  if($('#track.on')) renderChart(true);
+  if($('#followers.on')) renderFollowers();
+  if($('#relations.on')) renderRelations();
+  if($('#changes.on')) renderChanges();
+}
+
+/* ---------- tarjeta de track + cooldown ---------- */
+function renderHero(){
+  if(running) return;
+  const hero = $('#hero'), btn = $('#trackBtn');
+  hero.className = 'card hero';
+  $('#logoutBtn').hidden = !state.logged;
+  const who = state.account ? `Conectado como @${state.account}.` : state.logged ? 'Sesión de Instagram guardada.' : 'Se abrirá Instagram para que inicies sesión.';
+  if(state.nextAuto){
+    const end = new Date(state.nextAuto), left = end - Date.now();
+    if(left > 0){
+      hero.classList.add('cool');
+      const days = state.cooldownDays || 7;
+      const d = Math.floor(left/864e5), h = Math.floor(left%864e5/36e5), m = Math.ceil(left%36e5/6e4);
+      btn.disabled = true;
+      btn.textContent = d ? `En ${d} d ${h} h` : h ? `En ${h} h ${m} min` : `En ${m} min`;
+      $('#hTitle').textContent = 'Track en cooldown';
+      $('#hSub').textContent = `Para no llamar la atención de Instagram, el track automático se puede usar una vez cada ${days} días. ${who}`;
+      $('#hBar').style.width = (100 - left/(days*864e5)*100).toFixed(1)+'%';
+      return;
+    }
+  }
+  btn.disabled = false; btn.textContent = 'Track';
+  $('#hTitle').textContent = state.history.length ? 'Track disponible' : 'Haz tu primer track';
+  $('#hSub').textContent = who;
+}
+setInterval(renderHero, 30000);
+
+function startRunning(){
+  running = true;
+  $('#logoutBtn').hidden = true;
+  $('#hero').className = 'card hero running';
+  $('#trackBtn').disabled = true; $('#trackBtn').textContent = 'Trabajando…';
+  $('#hBar').style.width = '3%';
+  $('#result').classList.remove('show');
+}
+$('#trackBtn').onclick = async ()=>{
+  const r = await pywebview.api.track_auto();
+  if(!r.ok){ toast(r.error, true); return; }
+  startRunning();
+};
+$('#logoutBtn').onclick = async ()=>{
+  if(!confirm('¿Cerrar la sesión de Instagram guardada en la app? La próxima vez tendrás que iniciar sesión de nuevo.')) return;
+  const r = await pywebview.api.logout();
+  if(r.ok){ applyState(r.state); toast('Sesión de Instagram cerrada'); } else toast(r.error, true);
+};
+
+function setStatus(title, sub){
+  $('#hTitle').textContent = title; if(sub !== undefined) $('#hSub').textContent = sub;
+  const rs = $('#rStatus'); if(rs) rs.textContent = title;
+}
+window.onTrackEvent = (kind, p)=>{
+  if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : 'Va despacio a propósito (un track completo tarda unos 8–9 minutos). No cierres la app.');
+  if(kind==='pause') setStatus(p.text);
+  if(kind==='progress'){
+    const isF = p.kind === 'followers';
+    const ref = Math.max(isF ? state.current.length : (state.relations?.following || 300), p.done + (p.more ? 50 : 0), 1);
+    setStatus(`${isF ? 'Leyendo seguidores' : 'Leyendo a quién sigues'}… ${num(p.done)}${p.more ? '' : ' ✓'}`);
+    const [a, b] = isF ? [5, 45] : [50, 35];
+    $('#hBar').style.width = Math.min(a+b, a + b*p.done/ref).toFixed(1)+'%';
+  }
+  if(kind==='photos'){
+    setStatus(`Descargando fotos… ${num(p.done)} de ${num(p.total)}`);
+    $('#hBar').style.width = (85 + 15*p.done/Math.max(1,p.total)).toFixed(1)+'%';
+  }
+  if(kind==='done'){
+    running = false;
+    if(!p.ok){ toast(p.error, true, true); renderHero(); if($('#relations.on')) renderRelations(); return; }
+    $('#hBar').style.width = '100%';
+    if(p.followingOnly){ applyState(p.state); toast('Lista de seguidos guardada'); return; }
+    setTimeout(()=>onImportResult(p), 350);
+  }
+};
+
+/* ---------- grafico de seguidores ---------- */
+function niceStep(range){ const raw = range/3, mag = Math.pow(10, Math.floor(Math.log10(raw||1))); return [1,2,5,10].map(m=>m*mag).find(s=>s>=raw) || mag*10; }
+function renderChart(animate){
+  if(document.body.classList.contains('reduced')) animate = false;
+  const box = $('#chart'); if(!box.clientWidth) return;
+  const pts = state.history.slice().reverse();          // del mas antiguo al mas nuevo
+  const W = box.clientWidth, H = box.clientHeight, L = 46, R = 64, T = 22, B = 28;
+  $('#chartNote').hidden = pts.length > 1;
+  $('#chartNote').textContent = pts.length === 1 ? 'Con el próximo track verás aquí si subes o bajas.' : '';
+  $('#chartSub').textContent = pts.length ? `${pts.length} ${pts.length===1?'track':'tracks'}` : '';
+  if(!pts.length){ box.innerHTML = '<div class="empty" style="padding:70px 0">Haz tu primer track para ver el gráfico.</div>'; $('#chartDelta').textContent=''; return; }
+
+  const vals = pts.map(p=>p.total), lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = niceStep(Math.max(hi-lo, 6));
+  const y0 = Math.floor((lo - step*0.5)/step)*step, y1 = Math.ceil((hi + step*0.5)/step)*step;
+  const X = i => pts.length===1 ? (L+W-R)/2 : L + i*(W-L-R)/(pts.length-1);
+  const Y = v => T + (1-(v-y0)/(y1-y0))*(H-T-B);
+  const P = pts.map((p,i)=>[X(i), Y(p.total)]);
+
+  const total = pts[pts.length-1].total, first = pts[0].total, diffAll = total - first;
+  $('#chartDelta').innerHTML = pts.length>1 ? `<span class="${diffAll>=0?'up':'down'}">${diffAll>=0?'↑':'↓'} ${signed(Math.abs(diffAll), diffAll<0)}</span> <span style="color:var(--mut);font-weight:400">desde el primer track</span>` : '';
+
+  let grid = '';
+  for(let v=y0; v<=y1+1e-9; v+=step){ const y=Y(v); grid += `<line x1="${L}" x2="${W-R+10}" y1="${y}" y2="${y}"/><text x="${L-10}" y="${y+4}" text-anchor="end">${num(v)}</text>`; }
+  const xl = pts.map((p,i)=> (i===0 || i===pts.length-1 || pts.length<=8) ? `<text x="${X(i)}" y="${H-6}" text-anchor="middle">${fmtCorta(p.fecha)}</text>` : '').join('');
+  const line = P.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area = pts.length>1 ? `${line} L${P[P.length-1][0]} ${H-B} L${P[0][0]} ${H-B} Z` : '';
+  const last = P[P.length-1], lp = pts[pts.length-1], ld = lp.delta ? lp.delta.added - lp.delta.removed : null;
+  const lastLab = `<text class="lab" x="${last[0]+12}" y="${last[1]-2}">${num(lp.total)}</text>` +
+    (ld!==null ? `<text class="lab sub" x="${last[0]+12}" y="${last[1]+14}" style="fill:var(--${ld>=0?'ok':'bad'})">${ld>=0?'↑':'↓'} ${Math.abs(ld)}</text>` : '');
+
+  box.classList.remove('drawn');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">
+    <g class="grid">${grid}</g><g class="xl">${xl}</g>
+    ${area ? `<path class="area" d="${area}"/>` : ''}
+    ${pts.length>1 ? `<path class="ln" d="${line}"/>` : ''}
+    <line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}"/>
+    ${P.map((p,i)=>`<circle class="pt" cx="${p[0]}" cy="${p[1]}" r="5" style="transition-delay:${animate ? 300 + i*900/Math.max(1,pts.length-1) : 0}ms"/>`).join('')}
+    ${lastLab}
+    <rect class="hot" x="${L-20}" y="0" width="${W-L-R+40}" height="${H}"/>
+  </svg><div class="tip" id="tip"></div>`;
+
+  const ln = box.querySelector('.ln');
+  if(ln && animate){
+    const len = ln.getTotalLength();
+    ln.style.strokeDasharray = len; ln.style.strokeDashoffset = len;
+    ln.getBoundingClientRect();
+    ln.style.transition = 'stroke-dashoffset 1.1s cubic-bezier(.45,.05,.25,1)';
+    ln.style.strokeDashoffset = 0;
+  }
+  requestAnimationFrame(()=>requestAnimationFrame(()=>box.classList.add('drawn')));
+
+  // hover: linea vertical + detalle del track mas cercano
+  const svg = box.querySelector('svg'), tip = $('#tip'), cross = box.querySelector('.cross');
+  svg.onmousemove = e=>{
+    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width;
+    let i = 0; P.forEach((p,j)=>{ if(Math.abs(p[0]-mx) < Math.abs(P[i][0]-mx)) i = j; });
+    const p = pts[i], d = p.delta;
+    cross.setAttribute('x1', P[i][0]); cross.setAttribute('x2', P[i][0]); cross.style.opacity = 1;
+    tip.innerHTML = `<b>${num(p.total)} seguidores</b><span>${fmtFecha(p.fecha)}</span>` +
+      (d ? `<br><span class="up">↑ ${d.added} te siguieron</span> · <span class="down">↓ ${d.removed} se fueron</span>` : '<br><span>Primer track</span>');
+    tip.style.left = (P[i][0] / W * r.width) + 'px'; tip.style.top = (P[i][1] / H * r.height - 12) + 'px'; tip.style.opacity = 1;
+  };
+  svg.onmouseleave = ()=>{ tip.style.opacity = 0; cross.style.opacity = 0; };
+}
+
+/* ---------- seguidores ---------- */
+const fLazy = lazyList($('#fGrid'), $('#fSentinel'), $('#followers'));
+let fFilter = 'all';
+const filterEmpty = filt => filt === 'pin'
+  ? `<div class="empty" style="grid-column:1/-1"><div class="e">☆</div>Aún no has fijado a nadie. Pasa el ratón por una tarjeta y pulsa ⋯ → Fijar.</div>`
+  : `<div class="empty" style="grid-column:1/-1"><div class="e">🏷️</div>Nadie en esta lista tiene esa etiqueta. Usa ⋯ en una tarjeta para ponérsela.</div>`;
+function renderFollowers(keep=false){
+  if(L().categories.every(c=>c.id!==fFilter) && !['all','pin'].includes(fFilter)) fFilter = 'all';
+  renderChips($('#fChips'), fFilter, f=>{ fFilter = f; renderFollowers(); });
+  const q = $('#q').value.trim().toLowerCase().replace(/^@/,''), sort = $('#sort').value;
+  let list = state.current.filter(f=>f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q));
+  if(sort==='old') list = [...list].reverse();
+  if(sort==='az') list = [...list].sort((a,b)=>a.u.localeCompare(b.u));
+  if(sort==='ver') list = list.filter(f=>f.v);
+  list = pinnedFirst(list.filter(f=>passFilter(f, fFilter)));
+  $('#fCount').textContent = `${num(list.length)} de ${num(state.current.length)}`;
+  const anyV = state.current.some(f=>f.v);
+  const empty = !state.current.length
+    ? `<div class="empty" style="grid-column:1/-1"><div class="e">👀</div>Todavía no hay seguidores. Haz tu primer track.</div>`
+    : q ? `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`
+    : fFilter !== 'all' ? filterEmpty(fFilter)
+    : `<div class="empty" style="grid-column:1/-1"><div class="e">✔</div>${anyV ? 'Ninguna cuenta verificada.' : 'Tu último track todavía no guardaba este dato. Aparecerá desde el próximo track.'}</div>`;
+  fLazy.set(list, (f,d)=>userCard(f, undefined, d), empty, keep);
+}
+let qT; $('#q').oninput = ()=>{ clearTimeout(qT); qT=setTimeout(()=>renderFollowers(),150); };
+$('#sort').onchange = ()=>renderFollowers();
+
+/* ---------- relaciones ---------- */
+const rLazy = lazyList($('#rGrid'), $('#rSentinel'), $('#relations'));
+let rKind = 'notBack';
+const R_TEXT = {
+  notBack: 'Personas a las que sigues pero que no te siguen a ti.',
+  fans: 'Personas que te siguen pero a las que tú no sigues.',
+  mutual: 'Personas que te siguen y a las que también sigues.',
+};
+let rFilter = 'all';
+function renderRelations(keep=false){
+  const rel = state.relations;
+  $('#rBody').hidden = !rel;
+  if(!rel){
+    $('#rSub').textContent = 'Cruza quién te sigue con a quién sigues.';
+    let body;
+    if(!state.history.length) body = '<p>Haz tu primer track para empezar.</p>';
+    else if(running) body = `<p id="rStatus">${esc($('#hTitle').textContent)}</p>`;
+    else if(state.canReadFollowing) body = `<p>Para ver quién no te sigue de vuelta, la app necesita saber también <b style="color:var(--txt)">a quién sigues</b>. Tus tracks anteriores solo guardaron tus seguidores.</p>
+      <p style="margin-top:8px">Puedes leer esa lista ahora, <b style="color:var(--txt)">una sola vez y sin gastar el cooldown</b>. Desde el próximo track se leerán las dos listas juntas.</p>
+      <button class="btn" id="readFollowingBtn">Leer a quién sigues</button>`;
+    else body = '<p>En el próximo track se guardará también a quién sigues.</p>';
+    $('#rEmpty').innerHTML = `<div class="card empty"><div class="e">🔗</div>${body}</div>`;
+    const b = $('#readFollowingBtn');
+    if(b) b.onclick = async ()=>{
+      const r = await pywebview.api.track_following();
+      if(!r.ok){ toast(r.error, true); return; }
+      startRunning(); renderRelations();
+    };
+    return;
+  }
+  $('#rEmpty').innerHTML = '';
+  $('#rSub').textContent = `Seguidores del ${fmtFecha(rel.followersDate)} · seguidos del ${fmtFecha(rel.followingDate)}.`;
+  countUp($('#rFollowers'), state.current.length);
+  countUp($('#rFollowing'), rel.following);
+  countUp($('#rMutual'), rel.mutual.length);
+  countUp($('#rNotBack'), rel.notBack.length);
+  countUp($('#rFans'), rel.fans.length);
+  $('#segNotBack').textContent = num(rel.notBack.length);
+  $('#segFans').textContent = num(rel.fans.length);
+  $('#segMutual').textContent = num(rel.mutual.length);
+
+  // movimientos desde el track anterior
+  const d = lastDiff(), fd = lastFDiff();
+  const mv = (el, n, neg) => { el.className = n ? (neg ? 'down' : 'up') : ''; el.innerHTML = n === null ? '<span class="na">—</span>' : `${n ? (neg?'↓ ':'↑ ') : ''}${num(n)}`; };
+  mv($('#mvAdd'), d ? d.added.length : null, false);
+  mv($('#mvRem'), d ? d.removed.length : null, true);
+  mv($('#mvFAdd'), fd ? fd.added.length : null, false);
+  mv($('#mvFRem'), fd ? fd.removed.length : null, true);
+  const notes = [];
+  if(d) notes.push(`Seguidores comparados con el track del ${fmtFecha(d.from)}`);
+  if(!fd) notes.push('lo que sigues tú aparecerá a partir del segundo track que lea tus seguidos');
+  else notes.push(`seguidos comparados con el ${fmtFecha(fd.from)}`);
+  if(!d) notes.unshift('Los cambios de seguidores aparecen desde el segundo track');
+  $('#mvNote').textContent = notes.join(' · ') + '.';
+
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.k===rKind));
+  moveSegPill();
+  $('#rExp').textContent = R_TEXT[rKind];
+  if(L().categories.every(c=>c.id!==rFilter) && !['all','pin'].includes(rFilter)) rFilter = 'all';
+  renderChips($('#rChips'), rFilter, f=>{ rFilter = f; renderRelations(); });
+  const q = $('#rq').value.trim().toLowerCase().replace(/^@/,'');
+  const all = rel[rKind];
+  const list = pinnedFirst(all.filter(f=>(f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q)) && passFilter(f, rFilter)));
+  $('#rCount').textContent = `${num(list.length)} de ${num(all.length)}`;
+  rLazy.set(list, (f,dl)=>userCard(f, '', dl, rKind==='fans'),
+    q ? `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`
+      : rFilter !== 'all' ? filterEmpty(rFilter)
+      : `<div class="empty" style="grid-column:1/-1"><div class="e">✨</div>Nadie en esta lista.</div>`, keep);
+}
+/* pastilla de cristal del selector de Relaciones: se desliza y se estira igual que la de las pestañas */
+function moveSegPill(squish=false){
+  const b = $('#seg button.on'), p = $('#segPill'); if(!b) return;
+  p.style.left = b.offsetLeft + 'px'; p.style.width = b.offsetWidth + 'px';
+  if(squish){ p.classList.remove('squish'); void p.offsetWidth; p.classList.add('squish'); }
+}
+$('#seg').onclick = e=>{ const b = e.target.closest('button'); if(!b || b.dataset.k === rKind) return; rKind = b.dataset.k; renderRelations(); moveSegPill(true); };
+window.addEventListener('resize', ()=>moveSegPill());
+let rqT; $('#rq').oninput = ()=>{ clearTimeout(rqT); rqT=setTimeout(()=>renderRelations(),150); };
+
+/* ---------- cambios ---------- */
+function renderChanges(){
+  const sel = $('#cmp'), prev = sel.value;
+  sel.innerHTML = state.diffs.map((d,i)=>`<option value="${i}">${fmtFecha(d.to)}  vs  ${fmtFecha(d.from)}</option>`).join('');
+  sel.style.display = state.diffs.length ? '' : 'none';
+  if(prev && +prev < state.diffs.length) sel.value = prev;
+  const d = state.diffs[+sel.value || 0];
+  const col = (cls, title, items, fn) => `<div class="card col ${cls}"><h3><span class="d"></span>${title}<em>${items.length}</em></h3><div class="list">${
+    items.length ? items.map(fn).join('') : '<p class="none">Nadie</p>'}</div></div>`;
+  if(!d){
+    $('#chSub').textContent = 'Compara un track con el anterior.';
+    $('#chBody').innerHTML = `<div class="card empty"><div class="e">📊</div>${state.history.length ? 'Ya tienes tu primer track. Cuando hagas el siguiente verás aquí quién te siguió y quién se fue.' : 'Haz tu primer track para empezar.'}</div>`;
+    $('#chFollowing').innerHTML = '';
+  } else {
+    $('#chSub').textContent = `Cambios entre el ${fmtFecha(d.from)} y el ${fmtFecha(d.to)}.`;
+    $('#chBody').innerHTML = `<div class="cols">
+      ${col('ok','Te empezaron a seguir', d.added, (f,i)=>userCard(f, undefined, i*22, false))}
+      ${col('bad','Dejaron de seguirte', d.removed, (f,i)=>userCard(f, undefined, i*22, false))}
+      ${col('info','Cambiaron de @', d.renamed, (f,i)=>userCard({...f, u:f.new}, `antes @${esc(f.old)}`, i*22, false))}
+    </div>`;
+    const fd = state.followingDiffs.find(x=>x.ts===d.ts);
+    $('#chFollowing').innerHTML = fd ? `<h4>A quién sigues</h4><div class="cols two">
+      ${col('ok','Empezaste a seguir a', fd.added, (f,i)=>userCard(f, '', i*22, false))}
+      ${col('bad','Dejaste de seguir a', fd.removed, (f,i)=>userCard(f, '', i*22, false))}
+    </div>` : '';
+  }
+  $('#hist').innerHTML = state.history.length ? state.history.map((h,i)=>{
+    const dl = h.delta ? `<span class="p">+${h.delta.added}</span><span class="m">−${h.delta.removed}</span>${h.delta.renamed?`<span class="r">↻${h.delta.renamed}</span>`:''}` : '<i>primer track</i>';
+    const fdl = h.fdelta ? ` <i>· sigues</i> <span class="p">+${h.fdelta.added}</span><span class="m">−${h.fdelta.removed}</span>` : '';
+    const tot = `${num(h.total)} seguidores${h.following !== null && h.following !== undefined ? ` · ${num(h.following)} seguidos` : ''}`;
+    return `<div class="card hrow" style="animation-delay:${i*35}ms"><span class="d">${fmtFecha(h.fecha)}</span>
+      <span class="t">${tot}</span><span class="dl">${dl}${fdl}</span>
+      <span class="o">${esc(h.origen)}</span><button class="x" data-file="${esc(h.file)}">Eliminar</button></div>`;
+  }).join('') : '<p class="sub">Sin tracks todavía.</p>';
+}
+$('#cmp').onchange = renderChanges;
+$('#hist').onclick = e=>{
+  const b = e.target.closest('.x'); if(!b) return;
+  if(!confirm('¿Eliminar este track? Se moverá a datos/papelera.')) return;
+  b.closest('.hrow').classList.add('gone');
+  setTimeout(async()=>{ applyState(await pywebview.api.delete_snapshot(b.dataset.file)); toast('Track movido a la papelera'); }, 280);
+};
+$('#folderBtn').onclick = ()=>pywebview.api.open_data_folder();
+
+/* ---------- importar zip (respaldo) ---------- */
+const drop = $('#drop');
+function busy(on){ drop.classList.toggle('busy',on); $('#dropTitle').textContent = on ? 'Leyendo el archivo…' : '¿Tienes el .zip de Instagram?'; }
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); drop.classList.add('over'); }));
+document.addEventListener('dragleave', e=>{ if(!e.relatedTarget) drop.classList.remove('over'); });
+document.addEventListener('drop', e=>{ e.preventDefault(); drop.classList.remove('over'); busy(true); if(!$('#track.on')) go('track'); });
+$('#pickBtn').onclick = async ()=>{ const r = await pywebview.api.pick_file(); if(r){ busy(true); onImportResult(r); } };
+
+/* avisos: cambios que afectan a gente fijada o con etiqueta */
+function watchHtml(d, fd){
+  const lines = [];
+  const add = (f, text) => {
+    const {pinned, cat} = labelOf(f);
+    if(!pinned && !cat) return;
+    lines.push(`<div>${pinned ? STAR : ''}${cat ? `<i style="background:${cat.color}"></i>` : ''}<b>@${esc(f.u)}</b>${cat ? ` <span style="color:var(--mut)">(${esc(cat.name)})</span>` : ''} ${text}</div>`);
+  };
+  d.removed.forEach(f => add(f, '<span class="down">te dejó de seguir</span>'));
+  d.renamed.forEach(f => add({...f, u: f.new}, `cambió de @ (antes @${esc(f.old)})`));
+  if(fd) fd.removed.forEach(f => add(f, '<span class="down">ya no lo sigues</span>'));
+  return lines.length ? `<div class="watch">${lines.join('')}</div>` : '';
+}
+
+window.onImportResult = r=>{
+  busy(false);
+  if(!r.ok){ toast(r.error, true); return; }
+  applyState(r.state);
+  if(r.close) setTimeout(()=>toast(`Círculo íntimo sincronizado con Instagram: ${r.close.total} ${r.close.total === 1 ? 'persona' : 'personas'}` +
+    (r.close.added || r.close.removed ? ` (+${r.close.added} −${r.close.removed})` : '')), 1200);
+  const box = $('#result'); box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  if(r.datesOnly){
+    const i = r.info;
+    box.innerHTML = `<div class="big">i</div><div><b>Export incompleto: no se guardó como track</b>
+      <p>Trae ${num(i.inZip)} seguidores (desde ${i.since ? fmtTs(i.since) : '—'}) y a tu último track le faltarían ${num(i.missing)}: los habría marcado como que te dejaron de seguir.
+      Sí aproveché las fechas: ahora sabes desde cuándo te siguen ${num(i.dated)} personas.</p></div>
+      <button class="btn ghost" onclick="go('followers')">Ver seguidores</button>`;
+    return;
+  }
+  if(r.first){
+    box.innerHTML = `<div class="big">✓</div><div><b>Primer track guardado</b><p>${num(r.state.current.length)} seguidores respaldados. En el próximo track verás los cambios.</p></div><button class="btn ghost" onclick="go('followers')">Ver seguidores</button>`;
+  } else if(r.diff){
+    const d = r.diff, n = d.added.length, m = d.removed.length, k = d.renamed.length, fd = r.fdiff;
+    const none = !n && !m && !k && !(fd && (fd.added.length || fd.removed.length));
+    const fl = fd ? ` · Seguiste a ${fd.added.length} · dejaste de seguir a ${fd.removed.length}` : '';
+    box.innerHTML = `<div class="big">${none ? '=' : n>=m ? '↑' : '↓'}</div><div><b>${none ? 'Sin cambios desde el último track' : `Te siguieron ${n} · te dejaron de seguir ${m}${k ? ` · ${k} cambiaron de @` : ''}`}</b>
+      <p>${fl ? fl.slice(3) + '. ' : ''}Comparado con el ${fmtFecha(d.from)}.</p>${watchHtml(d, fd)}</div><button class="btn ghost" onclick="go('changes')">Ver cambios</button>`;
+    if(!none){ const b=$('#chBadge'); b.textContent=n+m+k; b.hidden=false; }
+  }
+};
+
+/* ---------- arranque ---------- */
+/* ---------- escala fija: sin zoom del visor (Ctrl + rueda, Ctrl +/-/0) ni pantalla completa ---------- */
+document.addEventListener('wheel', e=>{ if(e.ctrlKey) e.preventDefault(); }, {passive: false});
+document.addEventListener('keydown', e=>{
+  if((e.ctrlKey && ['+','-','=','0','Add','Subtract'].includes(e.key)) || e.key === 'F11') e.preventDefault();
+}, true);
+document.addEventListener('fullscreenchange', ()=>{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); });
+
+/* ---------- ajustes ---------- */
+const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true};
+var ui = {...UI_DEF, ...(()=>{ try { return JSON.parse(localStorage.getItem('igt-ui') || '{}'); } catch(e){ return {}; } })()};
+/* ventana adaptada a la pantalla: si 1311 x 784 no cabe, se encoge ventana y contenido en la misma proporcion */
+const PREVIEW_FIT = parseFloat(new URLSearchParams(location.search).get('fit')) || null;   // solo para previsualizar
+var fitFactor = PREVIEW_FIT || 1;
+function screenFit(base){
+  const aw = screen.availWidth, ah = screen.availHeight, m = 24;        // margen alrededor
+  const f = Math.min(1, (aw - m) / base[0], (ah - m) / base[1]);
+  return Math.max(0.45, Math.floor(f * 100) / 100);
+}
+async function fitToScreen(){
+  if(PREVIEW_FIT || !state.baseSize) return;
+  const f = screenFit(state.baseSize);
+  fitFactor = f; applyUi();
+  if(Math.abs(f - (state.fit || 1)) > 0.004){       // solo si cambio: redimensiona, centra y lo recuerda
+    try { await pywebview.api.fit_window(f, {left: screen.availLeft || 0, top: screen.availTop || 0,
+                                              width: screen.availWidth, height: screen.availHeight}); } catch(e) {}
+    state.fit = f;
+  }
+}
+function applyUi(){
+  document.documentElement.dataset.theme = ui.theme;
+  document.documentElement.style.setProperty('--z', (parseFloat(ui.scale) || 1) * fitFactor);
+  document.body.classList.toggle('reduced', ui.motion === 'reduced');
+  requestAnimationFrame(()=>{ movePill(); if(typeof moveSegPill === 'function') moveSegPill(); renderChart(false); });
+}
+function loadUi(saved){ ui = {...UI_DEF, ...saved}; localStorage.setItem('igt-ui', JSON.stringify(ui)); applyUi(); }
+async function setUi(key, value){
+  ui[key] = value; localStorage.setItem('igt-ui', JSON.stringify(ui)); applyUi(); renderSettings();
+  try { if(pywebview.api.set_ui) await pywebview.api.set_ui({[key]: value}); } catch(e) {}
+}
+applyUi();   // antes de cargar los datos, con lo guardado la ultima vez, para que no "parpadee"
+
+const THEMES = [['gray','Gris',['#141416','#1b1b1e','#2d2d32']], ['oled','Negro',['#000000','#0e0e10','#232327']],
+                ['slate','Azul noche',['#0f141b','#161d26','#283342']], ['warm','Cálido',['#17130f','#1f1a15','#362e25']]];
+const SIZES = [['0.9','Pequeño',12], ['1','Normal',14], ['1.12','Grande',16], ['1.25','Muy grande',18]];
+let sback, spanel;
+function openSettings(){
+  if(!spanel){
+    sback = document.createElement('div'); sback.className = 'sback'; sback.onclick = closeSettings;
+    spanel = document.createElement('aside'); spanel.className = 'settings';
+    document.body.append(sback, spanel);
+  }
+  renderSettings();
+  requestAnimationFrame(()=>{ sback.classList.add('show'); spanel.classList.add('show'); });
+}
+function closeSettings(){ sback?.classList.remove('show'); spanel?.classList.remove('show'); }
+document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && spanel?.classList.contains('show')) closeSettings(); });
+function renderSettings(){
+  if(!spanel) return;
+  const tracks = state.history?.length || 0;
+  spanel.innerHTML = `<header><h3>Ajustes</h3><button class="x" title="Cerrar">✕</button></header>
+  <div class="body">
+    <h5>Apariencia</h5>
+    <div class="row"><div class="lbl"><b>Tamaño</b><small>Letras y tarjetas, todo junto</small></div></div>
+    <div class="opts sizes">${SIZES.map(([v,n,px])=>`<button class="opt${ui.scale===v?' on':''}" data-k="scale" data-v="${v}"><span style="font-size:${px}px">A</span>&nbsp;${n}</button>`).join('')}</div>
+    <div class="row" style="margin-top:6px"><div class="lbl"><b>Tema</b><small>Color del fondo y de las tarjetas</small></div></div>
+    <div class="themes">${THEMES.map(([v,n,c])=>`<button class="theme${ui.theme===v?' on':''}" data-k="theme" data-v="${v}" style="background:${c[0]}"><div class="sw">${c.map(x=>`<i style="background:${x}"></i>`).join('')}</div>${n}</button>`).join('')}</div>
+
+    <h5>Comportamiento</h5>
+    <div class="row"><div class="lbl"><b>Animaciones</b><small>Reducidas: menos movimiento, va más ligera</small></div>
+      <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
+    <div class="row"><div class="lbl"><b>Preguntar antes de abrir un perfil</b><small>Evita abrir el navegador sin querer</small></div>
+      <button class="switch${ui.confirmOpen!==false?' on':''}" data-toggle="confirmOpen" aria-label="Preguntar antes de abrir un perfil"></button></div>
+
+    <h5>Información</h5>
+    <div class="row"><div class="lbl"><b>Versión ${esc(state.version || '')}</b><small>${state.updatesConfigured ? 'Busca actualizaciones al abrir' : 'Actualizaciones automáticas: aún no activadas'}</small></div>
+      <button class="sbtn" data-act="update">Buscar</button></div>
+    <div class="row"><div class="lbl"><b>Tracks guardados: ${num(tracks)}</b><small>${state.nextAuto ? 'Próximo track automático: ' + fmtFecha(state.nextAuto) : 'Track automático disponible'}</small></div></div>
+    <div class="row"><div class="lbl"><b>Tutorial</b><small>Repasa dónde está cada cosa</small></div><button class="sbtn" data-act="tutorial">Ver</button></div>
+    <div class="row"><div class="lbl"><b>Tus datos</b><small>Respaldos .txt, fotos y registro de errores</small></div><button class="sbtn" data-act="folder">Abrir carpeta</button></div>
+    ${state.logged ? `<div class="row"><div class="lbl"><b>Sesión de Instagram</b><small>Guardada en este PC</small></div><button class="sbtn danger" data-act="logout">Cerrar sesión</button></div>` : ''}
+    <p class="foot">Los ajustes se guardan solos y se mantienen al volver a abrir la app.</p>
+  </div>`;
+  spanel.querySelector('.x').onclick = closeSettings;
+  spanel.onclick = e=>{
+    const o = e.target.closest('[data-k]'); if(o){ setUi(o.dataset.k, o.dataset.v); return; }
+    const t = e.target.closest('[data-toggle]'); if(t){ setUi(t.dataset.toggle, ui[t.dataset.toggle] === false); return; }
+    const a = e.target.closest('[data-act]'); if(!a) return;
+    if(a.dataset.act === 'update'){ closeSettings(); setTimeout(()=>updateFlow(false), 250); }
+    if(a.dataset.act === 'tutorial'){ closeSettings(); setTimeout(()=>window.IGTutorial && IGTutorial.start(), 300); }
+    if(a.dataset.act === 'folder') pywebview.api.open_data_folder();
+    if(a.dataset.act === 'logout'){ closeSettings(); $('#logoutBtn').click(); }
+  };
+}
+$('#gearBtn').onclick = openSettings;
+
+/* ---------- apoyar: por ahora solo la ventana, sin enlaces ---------- */
+$('#supportBtn').onclick = ()=>{
+  const d = showDialog(`<div class="heart"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg></div>
+    <h3>Apoya IG Tracker</h3>
+    <p>IG Tracker es gratis. Si te resulta útil y quieres ayudar a que siga mejorando, pronto podrás apoyarlo desde aquí.</p>
+    <span class="soon">Próximamente</span>
+    <div class="acts"><button class="btn" data-a="ok">Entendido</button></div>`,
+    {Escape: closeDialog, Enter: closeDialog}, {glass: true});
+  d.querySelector('[data-a=ok]').onclick = closeDialog;
+};
+
+window.addEventListener('pywebviewready', async ()=>{
+  const s = await pywebview.api.get_state();
+  if(!PREVIEW_FIT && s.fit) fitFactor = s.fit;   // el tamaño con el que se abrio, para no parpadear
+  applyState(s); fitToScreen(); updateLive();
+  if(s.updatesConfigured && s.tutorialDone) setTimeout(()=>updateFlow(false, true), 1500);
+});
+
+/* indicador de aperturas de hoy: personas (con contador online) o aperturas en este PC (sin el) */
+async function updateLive(){
+  try {
+    const r = await pywebview.api.get_live_count();
+    if(!r) return;
+    $('#liveText').innerHTML = r.online ? `Personas que abrieron la App hoy <b>${num(r.count)}</b>` : `Aperturas hoy en este PC <b>${num(r.count)}</b>`;
+    $('#live').title = r.online ? 'Número de personas que han abierto IG Tracker hoy' : 'Veces que se ha abierto IG Tracker hoy en este PC';
+    $('#live').hidden = false;
+  } catch(e) {}
+}
+movePill();
+</script>
+</body>
+</html>

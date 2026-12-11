@@ -1,0 +1,1242 @@
+"""IG Tracker - app de escritorio para seguir tus seguidores de Instagram.
+
+Dos formas de hacer un track:
+  * Automatica: abre Instagram dentro de la app, inicias sesion tu mismo y la app
+    lee quien te sigue y a quien sigues (foto, nombre, @ e ID). Cooldown de 7 dias.
+  * Respaldo: arrastrar la exportacion oficial de Instagram (.zip / carpeta / json).
+Cada track se guarda como .txt en datos/ y se compara con el anterior:
+  seguidores_FECHA.txt  -> quien te sigue
+  seguidos_FECHA.txt    -> a quien sigues
+"""
+import base64
+import json
+import os
+import random
+import re
+import shutil
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+import uuid
+import webbrowser
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+
+import webview
+from webview.dom import DOMEventHandler
+
+FROZEN = getattr(sys, "frozen", False)                      # True en la version instalada (IGTracker.exe)
+BASE = os.path.dirname(os.path.abspath(sys.argv[0] if FROZEN else __file__))
+RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))   # interfaz e iconos
+# Datos en la carpeta del usuario (fuera de OneDrive y de la carpeta de la app):
+# asi la app se puede instalar, actualizar o desinstalar sin tocar los tracks ni la sesion.
+DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("~"), "IG Tracker")
+LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
+UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
+
+APP_VERSION = "1.0.0"
+UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
+COUNTER_URL = None  # contador online de "personas que abrieron la app hoy"; hasta tenerlo, se cuentan las aperturas de este PC
+WINDOW_SIZE = (1311, 784)   # tamaño fijo de la ventana principal (px a escala 100 % de Windows)
+COOLDOWN_DAYS = 3
+# ritmo de las peticiones: pausado y variable, como alguien que baja por la lista sin prisa
+PAGE_DELAY = (4.0, 8.0)       # segundos entre paginas
+LONG_PAUSE = (15.0, 30.0)     # pausa larga de vez en cuando...
+LONG_EVERY = (5, 8)           # ...cada 5 a 8 paginas
+BETWEEN_LISTS = (30.0, 60.0)  # descanso entre la lista de seguidores y la de seguidos
+AUTO_ORIGIN = "Track automático"
+IG_APP_ID = "936619743392459"  # id publico que usa la web de Instagram
+PAGE_SIZE = 50
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+
+FOLLOWERS_RE = re.compile(r"(^|/)followers(_\d+)?\.(json|html)$", re.I)
+FOLLOWING_RE = re.compile(r"(^|/)following(_\d+)?\.(json|html)$", re.I)
+SNAP_RE = re.compile(r"^(seguidores|seguidos)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\.txt$")
+PREFIX = {"followers": "seguidores", "following": "seguidos"}
+TITLE = {"followers": "seguidores", "following": "seguidos (a quién sigues)"}
+
+
+def log(msg):
+    """Anota en datos/registro.txt lo que pasa en cada track (para revisar errores)."""
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(os.path.join(DATA_DIR, "registro.txt"), "a", encoding="utf-8") as fh:
+            fh.write(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+    except OSError:
+        pass
+
+
+def trash_dir():
+    return os.path.join(DATA_DIR, "papelera")
+
+
+def photos_dir():
+    return os.path.join(DATA_DIR, "fotos")
+
+
+def clean(s):
+    return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()
+
+
+def num_es(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def ts_of(fname):
+    m = SNAP_RE.match(fname)
+    return m.group(2) if m else ""
+
+
+# ================================================================ export oficial (.zip)
+def _username_from_href(href):
+    path = re.sub(r"^https?://(www\.)?instagram\.com/", "", href or "").strip("/")
+    parts = [p for p in path.split("/") if p and p != "_u"]
+    return parts[0] if parts else ""
+
+
+def _parse_json(raw):
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        lists = [v for v in data.values() if isinstance(v, list)]
+        data = lists[0] if lists else []
+    out = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        sd = (item.get("string_list_data") or [{}])[0] or {}
+        href = sd.get("href", "")
+        user = sd.get("value") or item.get("title") or _username_from_href(href)
+        if user:
+            user = user.strip().lstrip("@")
+            out.append({"id": "", "u": user, "name": "", "t": int(sd.get("timestamp") or 0),
+                        "href": f"https://www.instagram.com/{user}"})
+    return out
+
+
+def _parse_html(raw):
+    return [{"id": "", "u": u, "name": "", "t": 0, "href": f"https://www.instagram.com/{u}"}
+            for u in re.findall(r'href="https?://(?:www\.)?instagram\.com/(?:_u/)?([A-Za-z0-9._]+)/?"', raw)]
+
+
+def _is_threads(path):
+    """Los exports completos traen tambien listas de Threads: no son de Instagram."""
+    return "threads" in re.split(r"[\\/]", path.lower())
+
+
+def _collect(path, regex):
+    found = []
+    if os.path.isdir(path):
+        for root, _, files in os.walk(path):
+            for f in files:
+                full = os.path.join(root, f)
+                if regex.search(f) and not _is_threads(os.path.relpath(full, path)):
+                    with open(full, "rb") as fh:
+                        found.append((f, fh.read()))
+    elif path.lower().endswith(".zip"):
+        with zipfile.ZipFile(path) as z:
+            for name in z.namelist():
+                if regex.search(name) and "pending" not in name.lower() and not _is_threads(name):
+                    found.append((name, z.read(name)))
+    elif path.lower().endswith((".json", ".html")) and regex.search(os.path.basename(path)):
+        with open(path, "rb") as fh:
+            found.append((os.path.basename(path), fh.read()))
+    return found
+
+
+def _parse_found(found):
+    if any(n.lower().endswith(".json") for n, _ in found):
+        found = [(n, r) for n, r in found if n.lower().endswith(".json")]
+    seen, people = set(), []
+    for name, raw in found:
+        text = raw.decode("utf-8", errors="replace")
+        for f in (_parse_json(text) if name.lower().endswith(".json") else _parse_html(text)):
+            if f["u"].lower() not in seen:
+                seen.add(f["u"].lower())
+                people.append(f)
+    return sorted(people, key=lambda x: -x["t"])
+
+
+CLOSE_RE = re.compile(r"(^|/)close_friends\.json$", re.I)
+USER_LABELS = ("nombre de usuario", "username", "usuario", "user name", "nom d'utilisateur", "nome utente")
+
+
+def _users_from_labelled(raw):
+    """Lee listas del formato nuevo de Meta: [{label_values: [{label: "Nombre de usuario", value: "..."}]}].
+    Las etiquetas vienen traducidas al idioma de la cuenta, asi que se buscan varias; si no, se usa la URL."""
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        lists = [v for v in data.values() if isinstance(v, list)]
+        data = lists[0] if lists else [data]
+    users = []
+    for it in data:
+        if not isinstance(it, dict):
+            continue
+        u = ""
+        for lv in it.get("label_values") or []:
+            if str(lv.get("label", "")).strip().lower() in USER_LABELS and lv.get("value"):
+                u = lv["value"]
+        if not u:
+            for lv in it.get("label_values") or []:
+                if "instagram.com/" in str(lv.get("value", "")):
+                    u = _username_from_href(lv["value"])
+        if not u:  # formato antiguo (string_list_data)
+            sd = (it.get("string_list_data") or [{}])[0] or {}
+            u = sd.get("value") or it.get("title") or _username_from_href(sd.get("href", ""))
+        if u:
+            users.append(u.strip().lstrip("@").lower())
+    return users
+
+
+def read_close_friends(path):
+    """Lista de @ de "Amigos cercanos" de un export, o None si el export no la trae."""
+    found = _collect(path, CLOSE_RE)
+    if not found:
+        return None
+    users = []
+    for _, raw in found:
+        users += _users_from_labelled(raw.decode("utf-8", errors="replace"))
+    return sorted(set(users))
+
+
+def apply_close_friends(users):
+    """Sincroniza la etiqueta "Circulo intimo" con la lista de Amigos cercanos:
+    la pone a quien esta (si no tiene otra etiqueta puesta a mano) y la quita a quien ya no esta."""
+    known = {}
+    for kind in ("followers", "following"):
+        snaps = list_snapshots(kind)
+        if snaps:
+            for p in load_snapshot(snaps[-1])[1]:
+                known.setdefault(p["u"].lower(), p)
+    key_of = lambda u: f"id:{known[u]['id']}" if u in known and known[u].get("id") else f"u:{u}"
+    wanted = {key_of(u) for u in users if re.match(r"^[a-z0-9._]+$", u)}
+    d = load_labels()
+    added = removed = kept = 0
+    for k in wanted:
+        cur = d["tags"].get(k)
+        if cur == CLOSE_ID:
+            continue
+        if cur:                      # tiene otra etiqueta puesta a mano: se respeta
+            kept += 1
+            continue
+        d["tags"][k] = CLOSE_ID
+        added += 1
+    for k in [k for k, v in d["tags"].items() if v == CLOSE_ID and k not in wanted]:
+        del d["tags"][k]
+        removed += 1
+    save_labels(d)
+    log(f"Círculo íntimo sincronizado: {len(wanted)} en la lista (+{added} −{removed}, {kept} con otra etiqueta)")
+    return {"total": len(wanted), "added": added, "removed": removed, "kept": kept}
+
+
+def read_export(path):
+    """Devuelve (seguidores, seguidos). Seguidos puede venir vacio si el export no lo trae."""
+    found = _collect(path, FOLLOWERS_RE)
+    if not found and path.lower().endswith((".json", ".html")):  # archivo suelto con otro nombre
+        with open(path, "rb") as fh:
+            found = [(os.path.basename(path), fh.read())]
+    if not found:
+        raise ValueError("No encontré la lista de seguidores (followers_1.json) en ese archivo. "
+                         "Si el export vino en varias partes, prueba con otra parte.")
+    followers = _parse_found(found)
+    if not followers:
+        raise ValueError("El archivo de seguidores está vacío o tiene un formato que no reconozco.")
+    following = _parse_found(_collect(path, FOLLOWING_RE))
+    return followers, following
+
+
+# ================================================================ respaldos .txt
+def save_snapshot(people, origin, kind="followers", now=None):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    now = now or datetime.now()
+    fname = f"{PREFIX[kind]}_{now.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
+    lines = [
+        f"# IG Tracker - respaldo de {TITLE[kind]}",
+        "# formato: 3",
+        f"# fecha: {now.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"# origen: {clean(origin)}",
+        f"# total: {len(people)}",
+        "# id\tusuario\tnombre\tdesde(unix)\tenlace\tverificado",
+    ]
+    for f in people:  # se respeta el orden: el primero es el mas reciente
+        lines.append("\t".join([clean(f.get("id")), clean(f["u"]), clean(f.get("name")),
+                                str(int(f.get("t") or 0)), clean(f["href"]), "1" if f.get("v") else ""]))
+    with open(os.path.join(DATA_DIR, fname), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return fname
+
+
+def load_snapshot(fname):
+    meta, people, fmt = {"file": fname, "ts": ts_of(fname)}, [], 1
+    with open(os.path.join(DATA_DIR, fname), encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            if line.startswith("#"):
+                m = re.match(r"#\s*(fecha|origen|formato):\s*(.*)", line)
+                if m:
+                    if m.group(1) == "formato":
+                        fmt = int(m.group(2) or 1)
+                    else:
+                        meta[m.group(1)] = m.group(2)
+                continue
+            p = line.split("\t")
+            if fmt >= 2:  # formato 3 añade la columna "verificado"; el 2 no la tiene
+                p += [""] * (6 - len(p))
+                f = {"id": p[0], "u": p[1], "name": p[2], "t": int(p[3]) if p[3].isdigit() else 0, "href": p[4],
+                     "v": p[5] == "1"}
+            else:
+                f = {"id": "", "u": p[0], "name": "", "t": int(p[1]) if len(p) > 1 and p[1].isdigit() else 0,
+                     "href": p[2] if len(p) > 2 else "", "v": False}
+            f["href"] = f["href"] or f"https://www.instagram.com/{f['u']}"
+            people.append(f)
+    if "fecha" not in meta:
+        meta["fecha"] = datetime.strptime(meta["ts"], "%Y-%m-%d_%H-%M-%S").strftime("%Y-%m-%d %H:%M:%S")
+    meta["total"] = len(people)
+    return meta, people
+
+
+def list_snapshots(kind="followers"):
+    if not os.path.isdir(DATA_DIR):
+        return []
+    return sorted(f for f in os.listdir(DATA_DIR) if SNAP_RE.match(f) and f.startswith(PREFIX[kind] + "_"))
+
+
+def diff(old, new):
+    """Compara dos listas. Por ID cuando ambos lo tienen; si no, por @."""
+    used_old, used_new, renamed = set(), set(), []
+    old_by_id = {f["id"]: i for i, f in enumerate(old) if f.get("id")}
+    for j, f in enumerate(new):
+        i = old_by_id.get(f.get("id")) if f.get("id") else None
+        if i is not None:
+            used_old.add(i)
+            used_new.add(j)
+            if old[i]["u"].lower() != f["u"].lower():
+                renamed.append({**f, "old": old[i]["u"], "new": f["u"]})
+
+    # por @ solo si a alguno de los dos le falta el ID (tracks hechos con zip)
+    old_by_u = {f["u"].lower(): i for i, f in enumerate(old) if i not in used_old}
+    for j, f in enumerate(new):
+        if j in used_new:
+            continue
+        i = old_by_u.get(f["u"].lower())
+        if i is not None and i not in used_old and not (old[i].get("id") and f.get("id")):
+            used_old.add(i)
+            used_new.add(j)
+
+    added = [f for j, f in enumerate(new) if j not in used_new]
+    removed = [f for i, f in enumerate(old) if i not in used_old]
+
+    # export sin ID: misma fecha exacta => misma persona con otro @
+    by_t = {}
+    for a in added:
+        if a.get("t"):
+            by_t.setdefault(a["t"], []).append(a)
+    for r in list(removed):
+        cands = by_t.get(r["t"]) if r.get("t") else None
+        if cands and len(cands) == 1:
+            a = cands.pop()
+            renamed.append({**a, "old": r["u"], "new": a["u"]})
+            removed.remove(r)
+            added.remove(a)
+    return {"added": added, "removed": removed, "renamed": renamed}
+
+
+def relations(followers, following):
+    """Cruza quien te sigue con a quien sigues."""
+    f_ids = {f["id"] for f in followers if f.get("id")}
+    f_users = {f["u"].lower(): f for f in followers}
+    g_ids = {g["id"] for g in following if g.get("id")}
+    g_users = {g["u"].lower(): g for g in following}
+
+    def in_followers(g):
+        if g.get("id") and g["id"] in f_ids:
+            return True
+        f = f_users.get(g["u"].lower())
+        return bool(f) and not (f.get("id") and g.get("id"))  # mismo @ pero IDs distintos = otra persona
+
+    def in_following(f):
+        if f.get("id") and f["id"] in g_ids:
+            return True
+        g = g_users.get(f["u"].lower())
+        return bool(g) and not (g.get("id") and f.get("id"))
+
+    return {
+        "mutual": [g for g in following if in_followers(g)],
+        "notBack": [g for g in following if not in_followers(g)],   # sigues y no te siguen
+        "fans": [f for f in followers if not in_following(f)],      # te siguen y no los sigues
+    }
+
+
+def load_dates():
+    """Fechas de 'te sigue desde' / 'sigues desde' sacadas de exports de Instagram (por @)."""
+    try:
+        with open(os.path.join(DATA_DIR, "fechas.json"), encoding="utf-8") as fh:
+            d = json.load(fh)
+            return {"followers": d.get("followers", {}), "following": d.get("following", {})}
+    except (OSError, ValueError):
+        return {"followers": {}, "following": {}}
+
+
+def save_dates(followers, following):
+    """Guarda (sin tocar los tracks) las fechas que trae un export. Devuelve cuantas hay."""
+    d = load_dates()
+    for kind, people in (("followers", followers), ("following", following)):
+        d[kind].update({p["u"].lower(): int(p["t"]) for p in people if p.get("t")})
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(os.path.join(DATA_DIR, "fechas.json"), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False)
+    return d
+
+
+def _fill(people, known):
+    """Completa ID, nombre y fecha de una lista usando datos ya conocidos de las mismas personas (por @)."""
+    for p in people:
+        k = known.get(p["u"].lower())
+        if k:
+            p["id"] = p.get("id") or k.get("id", "")
+            p["name"] = p.get("name") or k.get("name", "")
+            p["t"] = p.get("t") or k.get("t", 0)
+            p["v"] = p.get("v") or k.get("v", False)
+    return people
+
+
+# ================================================================ fijados y etiquetas
+# Se guardan aparte (datos/etiquetas.json) y por ID, asi sobreviven a los cambios de @.
+# Clave de cada persona: "id:<ID>" o, si no hay ID (tracks por zip), "u:<@ en minusculas>".
+CLOSE_ID = "close"   # "Circulo intimo": se sincroniza solo con la lista de Amigos cercanos del zip de Instagram
+DEFAULT_CATEGORIES = [
+    {"id": CLOSE_ID, "name": "Círculo íntimo", "color": "#2fb35e", "builtin": True, "sync": "close_friends"},
+    {"id": "family", "name": "Familia", "color": "#4a9eff", "builtin": True},
+    {"id": "partner", "name": "Pareja", "color": "#e0607e", "builtin": True},
+]
+OLD_BUILTINS = {"best": CLOSE_ID, "love": "partner"}   # etiquetas de versiones anteriores -> nuevas
+KEY_RE = re.compile(r"^(id:\d+|u:[a-z0-9._]+)$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def labels_path():
+    return os.path.join(DATA_DIR, "etiquetas.json")
+
+
+def load_labels():
+    try:
+        with open(labels_path(), encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        d = {}
+    # predeterminadas siempre primero y actualizadas; las antiguas ("Mejor amigo", "Amor") pasan a las nuevas
+    custom = [c for c in (d.get("categories") or []) if not c.get("builtin") and c.get("id") not in OLD_BUILTINS]
+    cats = [dict(c) for c in DEFAULT_CATEGORIES] + custom
+    ids = {c["id"] for c in cats}
+    tags = {k: OLD_BUILTINS.get(v, v) for k, v in (d.get("tags") or {}).items()}
+    return {"pins": [k for k in d.get("pins", []) if KEY_RE.match(k)],
+            "categories": cats,
+            "tags": {k: v for k, v in tags.items() if KEY_RE.match(k) and v in ids}}
+
+
+def save_labels(d):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = labels_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, labels_path())  # escritura atomica: nunca queda un archivo a medias
+    return d
+
+
+def photo_uri(fid):
+    if not fid:
+        return None
+    p = os.path.join(photos_dir(), f"{fid}.jpg")
+    if not os.path.exists(p):
+        return None
+    with open(p, "rb") as fh:
+        return "data:image/jpeg;base64," + base64.b64encode(fh.read()).decode()
+
+
+def load_config():
+    try:
+        with open(os.path.join(DATA_DIR, "config.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(**kw):
+    cfg = load_config()
+    cfg.update(kw)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(os.path.join(DATA_DIR, "config.json"), "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=1)
+
+
+def _series(kind):
+    """Historial y cambios de una lista (seguidores o seguidos), del mas antiguo al mas nuevo."""
+    loaded = [load_snapshot(s) for s in list_snapshots(kind)]
+    dates = load_dates()[kind]
+    if dates:  # el track automatico no sabe desde cuando te sigue alguien: se completa con los exports
+        for _, people in loaded:
+            for p in people:
+                if not p.get("t"):
+                    p["t"] = dates.get(p["u"].lower(), 0)
+    history, diffs = [], []
+    for i, (meta, people) in enumerate(loaded):
+        entry = {"file": meta["file"], "ts": meta["ts"], "fecha": meta["fecha"],
+                 "origen": meta.get("origen", ""), "total": meta["total"], "delta": None}
+        if i > 0:
+            d = diff(loaded[i - 1][1], people)
+            d.update({"from": loaded[i - 1][0]["fecha"], "to": meta["fecha"], "file": meta["file"], "ts": meta["ts"]})
+            diffs.append(d)
+            entry["delta"] = {k: len(d[k]) for k in ("added", "removed", "renamed")}
+        history.append(entry)
+    return loaded, history, diffs
+
+
+def build_state():
+    f_loaded, history, diffs = _series("followers")
+    g_loaded, g_history, g_diffs = _series("following")
+    current = f_loaded[-1][1] if f_loaded else []
+    following = g_loaded[-1][1] if g_loaded else []
+
+    # a cada track de seguidores se le pega el dato de seguidos hecho en el mismo momento
+    g_by_ts = {h["ts"]: h for h in g_history}
+    for h in history:
+        g = g_by_ts.get(h["ts"])
+        h["following"] = g["total"] if g else None
+        h["fdelta"] = g["delta"] if g else None
+
+    rel = None
+    if g_loaded and f_loaded:
+        rel = relations(current, following)
+        rel.update({"followersDate": f_loaded[-1][0]["fecha"], "followingDate": g_loaded[-1][0]["fecha"],
+                    "following": len(following)})
+
+    # cooldown: desde el ultimo track automatico guardado
+    last_auto = next((h["fecha"] for h in reversed(history) if h["origen"].startswith(AUTO_ORIGIN)), None)
+    next_auto = None
+    if last_auto:
+        nxt = datetime.strptime(last_auto, "%Y-%m-%d %H:%M:%S") + timedelta(days=COOLDOWN_DAYS)
+        if nxt > datetime.now():
+            next_auto = nxt.strftime("%Y-%m-%dT%H:%M:%S")
+
+    ids = {f["id"] for f in current + following if f.get("id")}
+    for d in diffs + g_diffs:
+        for k in ("added", "removed", "renamed"):
+            ids.update(f["id"] for f in d[k] if f.get("id"))
+    photos = {i: uri for i in ids if (uri := photo_uri(i))}
+
+    cfg = load_config()
+    # hay sesion guardada si se dijo explicitamente o si ya hubo un track automatico (y no se cerro sesion)
+    logged = cfg["logged"] if "logged" in cfg else bool(
+        cfg.get("account") or any(h["origen"].startswith(AUTO_ORIGIN) for h in history))
+    return {"history": list(reversed(history)), "diffs": list(reversed(diffs)), "current": current,
+            "followingDiffs": list(reversed(g_diffs)), "relations": rel,
+            "canReadFollowing": bool(f_loaded) and not g_loaded,
+            "photos": photos, "nextAuto": next_auto, "cooldownDays": COOLDOWN_DAYS,
+            "account": cfg.get("account"), "logged": bool(logged), "labels": load_labels(),
+            "version": APP_VERSION, "updatesConfigured": bool(UPDATE_REPO),
+            "tutorialDone": bool(cfg.get("tutorialDone")), "ui": cfg.get("ui") or {},
+            "fit": cfg.get("fit") or 1, "baseSize": list(WINDOW_SIZE),
+            "dataDir": DATA_DIR}
+
+
+def record_open():
+    """Suma una apertura de la app al contador de hoy (en este PC)."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    opens = load_config().get("opens") or {}
+    n = opens.get("count", 0) + 1 if opens.get("date") == today else 1
+    save_config(opens={"date": today, "count": n})
+    return n
+
+
+def opens_today():
+    opens = load_config().get("opens") or {}
+    return opens.get("count", 0) if opens.get("date") == datetime.now().strftime("%Y-%m-%d") else 0
+
+
+def import_result(fname):
+    state = build_state()
+    last = state["diffs"][0] if state["diffs"] and state["diffs"][0]["file"] == fname else None
+    ts = ts_of(fname)
+    fdiff = next((d for d in state["followingDiffs"] if d["ts"] == ts), None)
+    return {"ok": True, "state": state, "diff": last, "fdiff": fdiff, "first": len(state["history"]) == 1}
+
+
+# ================================================================ track automatico
+class TrackError(Exception):
+    pass
+
+
+class _PageLost(Exception):
+    """La pagina de Instagram cambio o no responde; se puede reintentar."""
+
+
+class InstagramSession:
+    """Ventana de Instagram dentro de la app. Tu inicias sesion; la app solo lee tus listas."""
+
+    def __init__(self, push):
+        self.push = push
+        self.win = None
+        self.loaded = threading.Event()
+        self.closed = False
+
+    # ---- ventana
+    def _ensure_window(self):
+        if self.win is not None and not self.closed:
+            return
+        self.closed = False
+        self.loaded.clear()
+        self.win = webview.create_window("Instagram · inicia sesión", "https://www.instagram.com/",
+                                         width=460, height=760, hidden=True, background_color="#000000")
+        self.win.events.loaded += self.loaded.set
+        self.win.events.closed += self._on_closed
+
+    def _on_closed(self):
+        self.closed = True
+        self.win = None
+
+    def _sleep(self, seconds):
+        """Espera en trozos cortos para poder parar si se cierra la ventana de Instagram."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.closed:
+                raise TrackError("Se cerró la ventana de Instagram.")
+            time.sleep(min(0.5, end - time.time()))
+
+    def _go(self, url, timeout=30):
+        """Carga una pagina. Se usa solo como plan B: la portada de Instagram es la que mejor carga."""
+        for attempt in (1, 2):
+            self.loaded.clear()
+            self.win.load_url(url)
+            if self.loaded.wait(timeout):
+                time.sleep(1.5)
+                return
+            log(f"La página {url} no terminó de cargar (intento {attempt})")
+        raise TrackError("La página de Instagram se quedó cargando. Cierra IG Tracker, vuelve a abrirlo "
+                         "y pulsa Track otra vez.")
+
+    def _user_id(self):
+        try:
+            for c in self.win.get_cookies():
+                for name, morsel in c.items():
+                    if name == "ds_user_id" and morsel.value:
+                        return morsel.value
+                    if name == "sessionid" and morsel.value:
+                        return morsel.value.split("%3A")[0].split(":")[0]
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+    # ---- peticiones (las hace la propia pagina de Instagram, con tu sesion)
+    def _get(self, url):
+        """Peticion con reintentos: si la pagina cambio o se recargo, vuelve a la portada y repite."""
+        for attempt in range(3):
+            try:
+                return self._get_once(url)
+            except _PageLost as e:
+                log(f"Página de Instagram no disponible ({e}); reintento {attempt + 1}")
+                if self.closed:
+                    raise TrackError("Se cerró la ventana de Instagram.") from None
+                self._go("https://www.instagram.com/")
+        raise TrackError("No pude comunicarme con la página de Instagram. Vuelve a intentarlo.")
+
+    def _get_once(self, url):
+        key = uuid.uuid4().hex
+        # mismas cabeceras que manda la web de Instagram al abrir tus listas
+        js = """
+            window.__igr = window.__igr || {}; window.__igr['%(k)s'] = null;
+            var ck = (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
+            var claim = ''; try { claim = sessionStorage.getItem('www-claim-v2') || '0'; } catch (e) { claim = '0'; }
+            fetch(%(u)s, {credentials: 'include', headers: {
+                'X-IG-App-ID': '%(app)s', 'X-ASBD-ID': '129477', 'X-IG-WWW-Claim': claim,
+                'X-CSRFToken': ck, 'X-Requested-With': 'XMLHttpRequest', 'Accept': '*/*'}})
+              .then(r => r.text().then(t => { window.__igr['%(k)s'] = {s: r.status, t: t}; }))
+              .catch(e => { window.__igr['%(k)s'] = {s: 0, t: String(e)}; });
+            1""" % {"k": key, "u": json.dumps(url), "app": IG_APP_ID}
+        try:
+            self.win.evaluate_js(js)
+        except Exception as e:  # noqa: BLE001
+            raise _PageLost(f"no acepta órdenes: {e}") from None
+        for _ in range(120):
+            time.sleep(0.25)
+            if self.closed:
+                raise TrackError("Se cerró la ventana de Instagram.")
+            try:
+                raw = self.win.evaluate_js(
+                    "(window.__igr&&('%s' in window.__igr))?(window.__igr['%s']?JSON.stringify(window.__igr['%s']):'')"
+                    ":'gone'" % (key, key, key))
+            except Exception as e:  # noqa: BLE001
+                raise _PageLost(f"dejó de responder: {e}") from None
+            if raw == "gone":
+                raise _PageLost("la página se recargó")
+            if raw:
+                res = json.loads(raw)
+                break
+        else:
+            raise TrackError("Instagram tardó demasiado en responder. Inténtalo más tarde.")
+
+        status, text = res["s"], res["t"]
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = {}
+        if status != 200:
+            log(f"Respuesta {status} de {url.split('?')[0]}: {text[:300]!r}")
+        msg = str(data.get("message", "")).lower()
+        if status == 429 or "wait a few minutes" in msg:
+            raise TrackError("Instagram pidió esperar un rato. No se gastó el cooldown; prueba más tarde.")
+        if "checkpoint" in msg or "challenge" in msg:
+            raise TrackError("Instagram quiere verificar tu cuenta. Ábrela en la app o web de Instagram, "
+                             "confirma que eres tú y vuelve a intentarlo.")
+        if status in (401, 403) or "login_required" in msg:
+            raise TrackError("La sesión de Instagram no es válida. Vuelve a pulsar Track e inicia sesión.")
+        if status != 200 or not data:
+            raise TrackError(f"Instagram respondió algo inesperado (código {status}).")
+        return data
+
+    def _fetch_list(self, uid, kind):
+        """Lee una lista completa (followers o following) pagina a pagina, con calma."""
+        people, seen, max_id, pages = [], set(), None, 0
+        next_long = random.randint(*LONG_EVERY)
+        label = "seguidores" if kind == "followers" else "a quién sigues"
+        while True:
+            url = f"https://www.instagram.com/api/v1/friendships/{uid}/{kind}/?count={PAGE_SIZE}"
+            if kind == "followers":
+                url += "&search_surface=follow_list_page"
+            if max_id:
+                url += f"&max_id={max_id}"
+            if pages and pages == next_long:  # de vez en cuando, una pausa larga
+                self.push("pause", {"text": f"Pausa breve para no ir rápido… ({num_es(len(people))} {label} leídos)"})
+                self._sleep(random.uniform(*LONG_PAUSE))
+                next_long += random.randint(*LONG_EVERY)
+            self._sleep(random.uniform(*PAGE_DELAY))
+            data = self._get(url)
+            for u in data.get("users", []):
+                fid = str(u.get("pk_id") or u.get("pk") or u.get("id") or "")
+                if fid and fid not in seen:
+                    seen.add(fid)
+                    people.append({"id": fid, "u": u.get("username", ""), "name": u.get("full_name", ""),
+                                   "t": 0, "href": f"https://www.instagram.com/{u.get('username', '')}",
+                                   "v": bool(u.get("is_verified")), "pic": u.get("profile_pic_url", "")})
+            pages += 1
+            max_id = data.get("next_max_id")
+            self.push("progress", {"kind": kind, "done": len(people), "more": bool(max_id)})
+            if not max_id or pages >= 120:
+                break
+        log(f"Lista {kind} leída: {len(people)} personas en {pages} páginas")
+        return people
+
+    # ---- flujo completo
+    def run(self, mode="all"):
+        """mode='all': seguidores + seguidos. mode='following': solo seguidos."""
+        self.push("status", {"text": "Abriendo Instagram…"})
+        self._ensure_window()
+        t0 = time.time()
+        if not self.loaded.wait(45):
+            try:
+                self.win.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+            self.win, self.closed = None, True
+            raise TrackError("La ventana de Instagram no llegó a abrirse (no es tu internet). "
+                             "Cierra IG Tracker por completo, vuelve a abrirlo y pulsa Track otra vez.")
+        log(f"Instagram cargó en {time.time() - t0:.1f} s")
+        time.sleep(1.5)
+
+        uid = self._user_id()
+        if not uid:
+            # sin navegar: la portada de Instagram ya muestra el formulario cuando no hay sesion
+            self.win.show()
+            log("Ventana de inicio de sesión mostrada")
+            self.push("status", {"text": "Inicia sesión en la ventana de Instagram…", "login": True})
+            limit = time.time() + 600
+            while not uid:
+                if self.closed:
+                    raise TrackError("Cerraste la ventana de Instagram antes de iniciar sesión.")
+                if time.time() > limit:
+                    raise TrackError("Pasaron 10 minutos sin iniciar sesión. Vuelve a pulsar Track.")
+                time.sleep(1.5)
+                uid = self._user_id()
+            self.push("status", {"text": "Sesión iniciada ✓"})
+            time.sleep(5)  # deja que Instagram termine de redirigir
+
+        self.win.hide()
+        log(f"Sesión de la cuenta con ID {uid} (modo {mode})")
+
+        followers = []
+        if mode == "all":
+            self.push("status", {"text": "Leyendo seguidores…"})
+            followers = self._fetch_list(uid, "followers")
+            if not followers:
+                raise TrackError("Instagram devolvió la lista de seguidores vacía. Inténtalo más tarde.")
+            self.push("pause", {"text": f"Seguidores listos ({num_es(len(followers))}). Descanso antes de leer a quién sigues…"})
+            self._sleep(random.uniform(*BETWEEN_LISTS))
+        self.push("status", {"text": "Leyendo a quién sigues…"})
+        following = self._fetch_list(uid, "following")
+
+        everyone = list({p["id"]: p for p in followers + following}.values())
+        self.push("status", {"text": "Descargando fotos de perfil…"})
+        download_photos(everyone, lambda n: self.push("photos", {"done": n, "total": len(everyone)}))
+        for p in followers + following:
+            p.pop("pic", None)
+        save_config(logged=True)
+
+        now = datetime.now()
+        f_name = save_snapshot(followers, AUTO_ORIGIN, "followers", now) if followers else None
+        save_snapshot(following, AUTO_ORIGIN if mode == "all" else "Solo seguidos", "following", now)
+        return f_name
+
+    def logout(self):
+        if self.win is None or self.closed:
+            self._ensure_window()
+            self.loaded.wait(45)
+        self.win.clear_cookies()
+
+
+def download_photos(people, progress):
+    os.makedirs(photos_dir(), exist_ok=True)
+    done = [0]
+    lock = threading.Lock()
+
+    def one(f):
+        if f.get("pic"):
+            try:
+                req = urllib.request.Request(f["pic"], headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    data = r.read()
+                with open(os.path.join(photos_dir(), f"{f['id']}.jpg"), "wb") as fh:
+                    fh.write(data)
+            except Exception:  # noqa: BLE001  (si falla una foto, se queda la anterior)
+                pass
+        with lock:
+            done[0] += 1
+            if done[0] % 25 == 0 or done[0] == len(people):
+                progress(done[0])
+
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(one, people))
+
+
+# ================================================================ puente con la interfaz
+class Api:
+    def __init__(self):
+        self._window = None
+        self._busy = False
+        self._ig = InstagramSession(self._push)
+
+    def _push(self, kind, payload):
+        if kind == "status":
+            log(payload.get("text", ""))
+        if self._window:
+            self._window.evaluate_js(f"window.onTrackEvent({json.dumps(kind)}, {json.dumps(payload)})")
+
+    def get_state(self):
+        return build_state()
+
+    # ---- track automatico
+    def track_auto(self):
+        if self._busy:
+            return {"ok": False, "error": "Ya hay un track en marcha."}
+        nxt = build_state()["nextAuto"]
+        if nxt:
+            return {"ok": False, "error": "Todavía estás en cooldown.", "nextAuto": nxt}
+        self._busy = True
+        threading.Thread(target=self._run, args=("all",), daemon=True).start()
+        return {"ok": True}
+
+    def track_following(self):
+        """Lectura unica de a quien sigues, para quien todavia no tiene ese dato."""
+        if self._busy:
+            return {"ok": False, "error": "Ya hay un track en marcha."}
+        if list_snapshots("following"):
+            return {"ok": False, "error": "Ya tienes la lista de seguidos; se actualiza en cada track."}
+        self._busy = True
+        threading.Thread(target=self._run, args=("following",), daemon=True).start()
+        return {"ok": True}
+
+    def _run(self, mode):
+        result = {"ok": False, "error": "El track se interrumpió."}
+        try:
+            fname = self._ig.run(mode)
+            if mode == "all":
+                result = import_result(fname)
+            else:
+                result = {"ok": True, "followingOnly": True, "state": build_state()}
+            log(f"Track OK (modo {mode})")
+        except TrackError as e:
+            result = {"ok": False, "error": str(e)}
+            log(f"ERROR: {e}")
+        except Exception as e:  # noqa: BLE001
+            result = {"ok": False, "error": f"Error inesperado: {e}"}
+            log(f"ERROR inesperado: {e}\n{traceback.format_exc()}")
+        finally:
+            self._busy = False
+            try:
+                if self._ig.win and not self._ig.closed:
+                    if result.get("ok"):
+                        self._ig.win.hide()
+                    else:  # tras un fallo se cierra: el siguiente intento empieza limpio (la sesion se conserva)
+                        self._ig.win.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+        self._push("done", result)
+
+    def logout(self):
+        if self._busy:
+            return {"ok": False, "error": "Espera a que termine el track."}
+        try:
+            self._ig.logout()
+            save_config(account=None, logged=False)
+            return {"ok": True, "state": build_state()}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}
+
+    # ---- respaldo: export oficial
+    def import_path(self, path):
+        try:
+            followers, following = read_export(path)
+            save_dates(followers, following)
+
+            prev_f = list_snapshots("followers")
+            prev_g = list_snapshots("following")
+            known_f = {p["u"].lower(): p for p in load_snapshot(prev_f[-1])[1]} if prev_f else {}
+            known_g = {p["u"].lower(): p for p in load_snapshot(prev_g[-1])[1]} if prev_g else {}
+
+            # export con intervalo de fechas limitado: le faltan tus seguidores mas antiguos.
+            # Guardarlo como track diria que todos ellos "te dejaron de seguir", asi que solo se usan sus fechas.
+            in_zip = {p["u"].lower() for p in followers}
+            missing = [u for u in known_f if u not in in_zip]
+            close = read_close_friends(path)   # Amigos cercanos -> etiqueta "Circulo intimo"
+
+            if known_f and len(missing) >= max(10, 0.1 * len(known_f)):
+                dated = sum(1 for p in followers if p.get("t") and p["u"].lower() in known_f)
+                since = min((p["t"] for p in followers if p.get("t")), default=0)
+                log(f"Export incompleto ({os.path.basename(path)}): {len(followers)} seguidores, faltan {len(missing)} "
+                    f"del último track. Solo se usaron las fechas ({dated}).")
+                close_info = apply_close_friends(close) if close is not None else None
+                return {"ok": True, "datesOnly": True, "state": build_state(), "close": close_info,
+                        "info": {"inZip": len(followers), "missing": len(missing), "dated": dated,
+                                 "since": since, "lastTotal": len(known_f)}}
+
+            now, origin = datetime.now(), os.path.basename(path)
+            fname = save_snapshot(_fill(followers, known_f), origin, "followers", now)
+            if following:
+                save_snapshot(_fill(following, known_g), origin, "following", now)
+            log(f"Zip importado como track ({origin}): {len(followers)} seguidores, {len(following)} seguidos")
+            close_info = apply_close_friends(close) if close is not None else None
+            result = import_result(fname)
+            result["close"] = close_info
+            return result
+        except zipfile.BadZipFile:
+            return {"ok": False, "error": "Ese .zip está dañado o no es un zip válido."}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}
+
+    def pick_file(self):
+        res = self._window.create_file_dialog(
+            webview.FileDialog.OPEN,
+            file_types=("Export de Instagram (*.zip;*.json;*.html)", "Todos los archivos (*.*)"))
+        return self.import_path(res[0]) if res else None
+
+    # ---- tutorial de bienvenida (se muestra solo la primera vez; se puede repetir con el boton "?")
+    def set_tutorial_done(self, done=True):
+        save_config(tutorialDone=bool(done))
+        return True
+
+    # ---- ajustes de la interfaz (tamaño, tema, animaciones...)
+    def set_ui(self, ui):
+        allowed = {"scale": {"0.9", "1", "1.12", "1.25"}, "theme": {"gray", "oled", "slate", "warm"},
+                   "motion": {"full", "reduced"}, "confirmOpen": {True, False}}
+        cur = load_config().get("ui") or {}
+        for k, ok in allowed.items():
+            if k in (ui or {}) and ui[k] in ok:
+                cur[k] = ui[k]
+        save_config(ui=cur)
+        return cur
+
+    # ---- ventana adaptada a pantallas pequeñas
+    def fit_window(self, factor, area=None):
+        """Encoge la ventana (y la interfaz, que la escala la propia pagina) si no cabe en la pantalla.
+        factor: 1 = tamaño normal. area: espacio libre de la pantalla en pixeles logicos, para centrarla."""
+        try:
+            f = max(0.45, min(1.0, float(factor)))
+        except (TypeError, ValueError):
+            return {"ok": False}
+        w, h = round(WINDOW_SIZE[0] * f), round(WINDOW_SIZE[1] * f)
+        self._window.resize(w, h)
+        if area:
+            x = int(area.get("left", 0) + (area.get("width", w) - w) / 2)
+            y = int(area.get("top", 0) + (area.get("height", h) - h) / 2)
+            self._window.move(max(0, x), max(0, y))
+        save_config(fit=f)
+        log(f"Ventana adaptada a la pantalla: {w}x{h} ({round(f * 100)} %)")
+        return {"ok": True, "fit": f, "size": [w, h]}
+
+    # ---- indicador de aperturas de hoy
+    def get_live_count(self):
+        """Con COUNTER_URL seria el numero de personas (online). Por ahora, aperturas de hoy en este PC."""
+        return {"online": bool(COUNTER_URL), "count": opens_today()}
+
+    # ---- actualizaciones
+    def check_update(self):
+        """Consulta la ultima release publicada en GitHub (UPDATE_REPO). Sin repositorio o sin internet: "al dia"."""
+        res = {"ok": True, "configured": bool(UPDATE_REPO), "current": APP_VERSION, "latest": None, "canInstall": FROZEN}
+        if not UPDATE_REPO:
+            return res
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "IGTracker"})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                rel = json.load(r)
+        except Exception as e:  # noqa: BLE001  (sin internet, limite de GitHub...)
+            log(f"No se pudo buscar actualizaciones: {e}")
+            res["ok"] = False
+            return res
+        latest = str(rel.get("tag_name", "")).lstrip("vV")
+        asset = next((a for a in rel.get("assets") or []
+                      if a.get("name", "").lower().endswith(".exe") and "setup" in a.get("name", "").lower()), None)
+        if not asset or _ver(latest) <= _ver(APP_VERSION):
+            return res
+        notes = [ln.strip()[2:].strip() for ln in (rel.get("body") or "").splitlines() if ln.strip().startswith(("- ", "* "))]
+        res["latest"] = {"version": latest, "notes": notes[:8] or ["Mejoras y correcciones"],
+                         "sizeMB": round(asset.get("size", 0) / 1e6, 1), "url": asset.get("browser_download_url"),
+                         "size": asset.get("size", 0), "digest": asset.get("digest") or ""}
+        self._update = res["latest"]
+        return res
+
+    def start_update(self):
+        """Descarga el instalador de la ultima version, lo comprueba y lo ejecuta en silencio.
+        El instalador cierra la app, la actualiza y la vuelve a abrir. Los datos no se tocan."""
+        info = getattr(self, "_update", None)
+        if not FROZEN:
+            return {"ok": False, "error": "Esta copia es la de desarrollo: solo la versión instalada se actualiza sola."}
+        if not info or not str(info.get("url", "")).startswith(f"https://github.com/{UPDATE_REPO}/releases/download/"):
+            return {"ok": False, "error": "No hay ninguna actualización preparada."}
+        if self._busy:
+            return {"ok": False, "error": "Hay un track en marcha: actualiza cuando termine."}
+        threading.Thread(target=self._download_and_install, args=(info,), daemon=True).start()
+        return {"ok": True}
+
+    def _update_event(self, kind, payload):
+        if self._window:
+            self._window.evaluate_js(f"window.onUpdateEvent && window.onUpdateEvent({json.dumps(kind)}, {json.dumps(payload)})")
+
+    def _download_and_install(self, info):
+        import hashlib
+        import subprocess
+        import tempfile
+        dest = os.path.join(tempfile.gettempdir(), f"IGTracker-Setup-{info['version']}.exe")
+        try:
+            h, got, last = hashlib.sha256(), 0, 0
+            req = urllib.request.Request(info["url"], headers={"User-Agent": "IGTracker"})
+            with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as fh:
+                total = int(r.headers.get("Content-Length") or info.get("size") or 0)
+                while True:
+                    chunk = r.read(256 * 1024)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    h.update(chunk)
+                    got += len(chunk)
+                    if time.time() - last > 0.15:
+                        last = time.time()
+                        self._update_event("progress", {"got": got, "total": total})
+            self._update_event("progress", {"got": got, "total": total})
+            if info.get("size") and got != info["size"]:
+                raise TrackError("La descarga llegó incompleta.")
+            digest = str(info.get("digest", ""))
+            if digest.startswith("sha256:") and h.hexdigest() != digest.split(":", 1)[1].lower():
+                raise TrackError("El archivo descargado no coincide con el publicado.")
+            log(f"Actualización v{info['version']} descargada y comprobada; instalando…")
+            self._update_event("installing", {})
+            time.sleep(1.2)
+            subprocess.Popen([dest, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
+                             close_fds=True, creationflags=0x00000008)   # DETACHED_PROCESS
+            time.sleep(0.8)
+            if self._window:
+                self._window.destroy()
+        except Exception as e:  # noqa: BLE001
+            log(f"Falló la actualización: {e}")
+            self._update_event("error", {"error": str(e) if isinstance(e, TrackError) else "No se pudo descargar la actualización. Revisa tu conexión."})
+
+    # ---- fijados y etiquetas
+    def set_pin(self, key, on):
+        d = load_labels()
+        if KEY_RE.match(key or ""):
+            d["pins"] = [k for k in d["pins"] if k != key] + ([key] if on else [])
+            save_labels(d)
+        return d
+
+    def set_tag(self, key, cat_id):
+        d = load_labels()
+        if KEY_RE.match(key or ""):
+            if cat_id and any(c["id"] == cat_id for c in d["categories"]):
+                d["tags"][key] = cat_id
+            else:
+                d["tags"].pop(key, None)
+            save_labels(d)
+        return d
+
+    def add_category(self, name, color):
+        d = load_labels()
+        name = clean(name)[:24]
+        if not name:
+            return {"ok": False, "error": "Escribe un nombre para la categoría.", "labels": d}
+        if any(c["name"].lower() == name.lower() for c in d["categories"]):
+            return {"ok": False, "error": f"Ya existe la categoría \"{name}\".", "labels": d}
+        cid = "c" + uuid.uuid4().hex[:8]
+        d["categories"].append({"id": cid, "name": name, "color": color if COLOR_RE.match(color or "") else "#8c8c95"})
+        save_labels(d)
+        return {"ok": True, "id": cid, "labels": d}
+
+    def delete_category(self, cat_id):
+        d = load_labels()
+        if any(c["id"] == cat_id and not c.get("builtin") for c in d["categories"]):
+            d["categories"] = [c for c in d["categories"] if c["id"] != cat_id]
+            d["tags"] = {k: v for k, v in d["tags"].items() if v != cat_id}
+            save_labels(d)
+        return d
+
+    # ---- varios
+    def delete_snapshot(self, fname):
+        """Mueve a la papelera el track y su lista de seguidos del mismo momento."""
+        ts = ts_of(fname)
+        if ts:
+            os.makedirs(trash_dir(), exist_ok=True)
+            for prefix in PREFIX.values():
+                name = f"{prefix}_{ts}.txt"
+                src = os.path.join(DATA_DIR, name)
+                if os.path.exists(src):
+                    shutil.move(src, os.path.join(trash_dir(), name))
+        return build_state()
+
+    def open_url(self, url):
+        if re.match(r"^https://(www\.)?instagram\.com/", url):
+            webbrowser.open(url)
+
+    def open_data_folder(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        os.startfile(DATA_DIR)
+
+
+def on_drop(api, e):
+    files = (e.get("dataTransfer") or {}).get("files") or []
+    if not files:
+        return
+    path = files[0].get("pywebviewFullPath")
+    result = api.import_path(path) if path else {
+        "ok": False, "error": "No pude leer la ruta del archivo. Usa 'elegir archivo'."}
+    api._window.evaluate_js(f"window.onImportResult({json.dumps(result)})")
+
+
+def bind(window, api):
+    window.dom.document.events.drop += DOMEventHandler(lambda e: on_drop(api, e), True, True)
+    window.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
+
+
+def already_running():
+    """True si ya hay otra copia de IG Tracker abierta (comparten la carpeta de sesion)."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    name = "IGTracker_" + re.sub(r"[^A-Za-z0-9]", "_", DATA_DIR)[-180:]
+    main._mutex = k32.CreateMutexW(None, False, name)  # se guarda para que no se libere
+    exists = k32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+    main._app_mutex = k32.CreateMutexW(None, False, "IGTrackerAppMutex")  # el instalador lo usa para saber si esta abierta
+    return exists
+
+
+def _ver(v):
+    """'1.10.2' -> (1, 10, 2) para comparar versiones."""
+    return tuple(int(x) if x.isdigit() else 0 for x in (re.findall(r"\d+", str(v)) + ["0", "0", "0"])[:3])
+
+
+def migrate_legacy_data():
+    """Primera vez con la carpeta nueva: copia los datos de la carpeta antigua ("datos" junto a la app).
+    Se copia (no se mueve): la carpeta antigua queda como respaldo. Solo si la nueva aun no tiene tracks."""
+    if os.path.isdir(DATA_DIR) and any(SNAP_RE.match(f) for f in os.listdir(DATA_DIR)):
+        return None
+    for old in LEGACY_DATA_DIRS:
+        if os.path.abspath(old) == os.path.abspath(DATA_DIR) or not os.path.isdir(old):
+            continue
+        if not any(SNAP_RE.match(f) for f in os.listdir(old)):
+            continue
+        os.makedirs(DATA_DIR, exist_ok=True)
+        skip = shutil.ignore_patterns("LOCK", "lockfile", "*.lock", "Cache", "Code Cache", "GPUCache", "Crashpad")
+        for name in os.listdir(old):
+            src, dst = os.path.join(old, name), os.path.join(DATA_DIR, name)
+            try:
+                if os.path.isdir(src):
+                    shutil.copytree(src, dst, dirs_exist_ok=True, ignore=skip)
+                elif not os.path.exists(dst):
+                    shutil.copy2(src, dst)
+            except (OSError, shutil.Error) as e:  # un archivo bloqueado de la sesion no debe parar la migracion
+                log(f"Migración: no se pudo copiar {name}: {e}")
+        log(f"Datos copiados desde {old} a {DATA_DIR} (la carpeta antigua se conserva como respaldo)")
+        return old
+    return None
+
+
+def clear_ui_cache():
+    """El visor guarda copias de las paginas. Como la interfaz se sirve siempre desde la misma direccion,
+    sin esto podria mostrar una version vieja de la app. Se borra solo cuando cambia la version
+    (y siempre en la version de desarrollo, que cambia a menudo). La sesion (cookies) se conserva."""
+    cfg = load_config()
+    if FROZEN and cfg.get("lastVersion") == APP_VERSION:
+        return
+    profile = os.path.join(DATA_DIR, "sesion", "EBWebView", "Default")
+    for name in ("Cache", "Code Cache"):
+        shutil.rmtree(os.path.join(profile, name), ignore_errors=True)
+    save_config(lastVersion=APP_VERSION)
+
+
+def main():
+    if already_running():
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, "IG Tracker ya está abierto.\nBúscalo en la barra de tareas.",
+                                         "IG Tracker", 0x40)
+        return
+    migrate_legacy_data()
+    clear_ui_cache()
+    record_open()
+    api = Api()
+    # tamaño fijo (el que eligio el usuario): no se puede redimensionar, maximizar ni poner a pantalla completa.
+    # En pantallas pequeñas la interfaz mide el espacio libre y la encoge en proporcion (Api.fit_window);
+    # el factor se recuerda para abrirla ya a ese tamaño la proxima vez.
+    try:
+        fit = max(0.45, min(1.0, float(load_config().get("fit") or 1)))
+    except (TypeError, ValueError):
+        fit = 1.0
+    width, height = round(WINDOW_SIZE[0] * fit), round(WINDOW_SIZE[1] * fit)
+    x = y = None
+    try:  # centrada en el area util del monitor principal (sin contar la barra de tareas)
+        import ctypes
+        from ctypes import wintypes
+        area = wintypes.RECT()
+        ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA
+        x = max(0, area.left + (area.right - area.left - width) // 2)
+        y = max(0, area.top + (area.bottom - area.top - height) // 2)
+    except Exception:  # noqa: BLE001
+        pass
+    window = webview.create_window("IG Tracker", UI_FILE, js_api=api, width=width, height=height,
+                                   x=x, y=y, resizable=False, maximized=False, fullscreen=False,
+                                   background_color="#141416")
+    api._window = window
+
+    def close_all():
+        api._window = None
+        ig = api._ig.win
+        if ig is not None and not api._ig.closed:
+            ig.destroy()
+    window.events.closed += close_all
+    webview.start(bind, (window, api), private_mode=False,
+                  storage_path=os.path.join(DATA_DIR, "sesion"), debug="--debug" in sys.argv)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>IG Tracker · prueba de estilo cristal</title>
+<style>
+  :root{--bg:#141416;--txt:#ececef;--mut:#9a9aa3;--ok:#6fcf97;--bad:#eb7a7a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+  button{font-family:inherit}
+
+  /* ---------- fondo: manchas de color suaves que se mueven despacio ---------- */
+  .blobs{position:fixed;inset:-20%;z-index:0;filter:blur(70px);opacity:.55;transition:opacity .6s}
+  body.nocolor .blobs{opacity:0}
+  .blobs i{position:absolute;border-radius:50%;animation:drift 22s ease-in-out infinite alternate}
+  .blobs i:nth-child(1){width:46vw;height:46vw;left:5%;top:10%;background:#5b6cff;animation-duration:26s}
+  .blobs i:nth-child(2){width:40vw;height:40vw;right:8%;top:0;background:#e0607e;animation-duration:31s}
+  .blobs i:nth-child(3){width:38vw;height:38vw;left:35%;bottom:0;background:#3bb6b0;animation-duration:24s}
+  .blobs i:nth-child(4){width:24vw;height:24vw;right:20%;bottom:15%;background:#e8913a;animation-duration:35s}
+  @keyframes drift{50%{transform:translate(6vw,-4vh) scale(1.12)}100%{transform:translate(-5vw,5vh) scale(.92)}}
+
+  /* ---------- EL CRISTAL ---------- */
+  .glass{
+    position:relative;isolation:isolate;
+    background:linear-gradient(145deg, rgba(255,255,255,.13), rgba(255,255,255,.04) 45%, rgba(255,255,255,.07));
+    -webkit-backdrop-filter:var(--bf);backdrop-filter:var(--bf);
+    border:1px solid rgba(255,255,255,.16);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.45),        /* brillo del borde superior */
+      inset 0 -1px 0 rgba(255,255,255,.08),
+      inset 0 0 18px rgba(255,255,255,.05),       /* luz interna */
+      0 12px 32px rgba(0,0,0,.35);                /* sombra que lo separa del fondo */
+  }
+  body{--bf:url(#refract) blur(16px) saturate(170%) brightness(1.05)}
+  body.norefract{--bf:blur(16px) saturate(170%) brightness(1.05)}
+  /* reflejo especular arriba a la izquierda */
+  .glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+    background:radial-gradient(120% 70% at 15% 0%, rgba(255,255,255,.22), rgba(255,255,255,0) 55%)}
+  /* aro de luz en el borde, mas intenso en las esquinas */
+  .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;
+    background:linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 30%, rgba(255,255,255,0) 70%, rgba(255,255,255,.25));
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  /* sin cristal: el estilo plano gris actual */
+  body.flat .glass{background:#1b1b1e;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:#2d2d32;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  body.flat .glass::before,body.flat .glass::after{display:none}
+
+  /* efecto de "pulsar" con rebote */
+  .press{transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+  .press:active{transform:scale(.94)}
+
+  /* ---------- estructura ---------- */
+  .stage{position:relative;z-index:1;height:100%;overflow-y:auto;padding:96px 34px 70px}
+  .stage::-webkit-scrollbar{width:0}
+  header{position:fixed;z-index:20;top:14px;left:50%;transform:translateX(-50%);width:min(1040px,calc(100% - 40px));
+    display:flex;align-items:center;gap:16px;padding:10px 12px 10px 18px;border-radius:22px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700}
+  .logo i{width:28px;height:28px;border-radius:8px;border:2px solid #cfcfd6;display:grid;place-items:center}
+  .logo i::after{content:"";width:10px;height:10px;border:2px solid #cfcfd6;border-radius:50%}
+  nav{position:relative;display:flex;margin-left:auto;padding:4px;border-radius:16px}
+  nav button{position:relative;z-index:2;background:none;border:0;color:var(--mut);font-weight:600;font-size:13.5px;padding:8px 18px;border-radius:12px;cursor:pointer;transition:color .3s}
+  nav button.on{color:#fff}
+  /* la pastilla "liquida": se estira y rebota al moverse */
+  .pill{position:absolute;z-index:1;top:4px;bottom:4px;border-radius:12px;
+    transition:left .55s cubic-bezier(.35,1.45,.45,1), width .55s cubic-bezier(.35,1.45,.45,1)}
+  .pill.squish{animation:squish .55s cubic-bezier(.3,1.3,.5,1)}
+  @keyframes squish{35%{transform:scaleX(1.18) scaleY(.82)}70%{transform:scaleX(.96) scaleY(1.05)}}
+
+  h1{font-size:22px;margin:6px 4px 4px} .sub{color:var(--mut);margin:0 4px 18px}
+  .hero{display:flex;align-items:center;gap:22px;padding:22px 26px;border-radius:24px;margin-bottom:16px}
+  .hero .ring{width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;font-size:22px;flex:none}
+  .hero .info{flex:1} .hero b{font-size:17px;display:block} .hero span{color:var(--mut)}
+  .btn{padding:12px 26px;border-radius:14px;border:0;background:rgba(255,255,255,.88);color:#141416;font-weight:700;font-size:14.5px;cursor:pointer}
+  .btn.ghost{background:rgba(255,255,255,.08);color:var(--txt);border:1px solid rgba(255,255,255,.18);font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{padding:15px 18px;border-radius:18px}
+  .stat small{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.6px}
+  .stat div{font-size:27px;font-weight:700}
+
+  /* tarjetas de personas (inventadas), con avatares de colores para que el cristal tenga algo que deformar */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .user{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:rgba(27,27,30,.75);border:1px solid #2d2d32;position:relative}
+  body.nocolor .user{background:#1b1b1e}
+  .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;flex:none}
+  .user b{display:block} .user span{color:var(--mut);font-size:12.5px}
+  .user .more{margin-left:auto;width:28px;height:28px;border-radius:8px;border:0;background:none;color:var(--mut);font-size:18px;cursor:pointer}
+  .user .star{color:#f5c518;margin-right:-4px}
+
+  /* menu ⋯ y version, en cristal */
+  .menu{position:absolute;right:8px;top:48px;z-index:15;width:210px;padding:6px;border-radius:16px}
+  .menu .mi{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;font-size:13.5px;cursor:pointer}
+  .menu .mi:hover{background:rgba(255,255,255,.08)}
+  .menu .mi i{width:11px;height:11px;border-radius:50%}
+  .menu hr{border:0;height:1px;background:rgba(255,255,255,.12);margin:5px 4px}
+  .ver{position:fixed;z-index:20;left:16px;bottom:14px;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:12px;font-size:12px;color:#d4d4d8;cursor:pointer}
+  .ver .dot{width:8px;height:8px;border-radius:50%;background:#f0a030;animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,160,48,.6)}70%{box-shadow:0 0 0 7px rgba(240,160,48,0)}100%{box-shadow:0 0 0 0 rgba(240,160,48,0)}}
+
+  /* ventana centrada en cristal */
+  .overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(10,10,12,.25);opacity:0;pointer-events:none;transition:opacity .25s}
+  .overlay.show{opacity:1;pointer-events:auto}
+  .dialog{width:380px;padding:28px 26px 22px;border-radius:28px;text-align:center;transform:scale(.9);transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
+  .overlay.show .dialog{transform:none}
+  .dialog .big{width:72px;height:72px;margin:0 auto 12px;font-size:26px}
+  .dialog p{color:var(--mut)} .dialog .acts{display:flex;gap:10px;margin-top:22px} .dialog .acts .btn{flex:1}
+
+  /* panel de interruptores de la prueba */
+  .panel{position:fixed;z-index:30;right:16px;bottom:14px;display:flex;gap:6px;padding:6px;border-radius:16px}
+  .panel button{padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--mut);font-size:12px;font-weight:600;cursor:pointer}
+  .panel button.on{color:#141416;background:rgba(255,255,255,.88)}
+  .tagdemo{position:fixed;z-index:30;left:50%;bottom:16px;transform:translateX(-50%);font-size:11px;color:var(--mut);opacity:.8}
+</style>
+</head>
+<body>
+<!-- filtro de refraccion: deforma ligeramente lo que hay detras del cristal -->
+<svg width="0" height="0" style="position:absolute">
+  <filter id="refract" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<div class="blobs"><i></i><i></i><i></i><i></i></div>
+
+<header class="glass">
+  <div class="logo"><i></i>IG Tracker</div>
+  <nav class="glass" id="nav">
+    <div class="pill glass" id="pill"></div>
+    <button class="on press">Track</button><button class="press">Seguidores</button><button class="press">Relaciones</button><button class="press">Cambios</button>
+  </nav>
+</header>
+
+<div class="stage">
+  <h1>Prueba de estilo cristal</h1>
+  <p class="sub">Datos inventados. Cambia de pestaña, pulsa los botones y usa los interruptores de abajo a la derecha.</p>
+
+  <div class="hero glass">
+    <div class="ring"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#d4d4d8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+    <div class="info"><b>Track disponible</b><span>Sesión de Instagram guardada.</span></div>
+    <button class="btn press" id="openDlg">Abrir ventana</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat glass"><small>Seguidores</small><div>416</div></div>
+    <div class="stat glass"><small>Te siguieron</small><div style="color:var(--ok)">6</div></div>
+    <div class="stat glass"><small>Te dejaron de seguir</small><div style="color:var(--bad)">2</div></div>
+    <div class="stat glass"><small>Mutuos</small><div>48</div></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="ver glass press"><span>Versión 1.0.0</span><span class="dot"></span></div>
+<div class="panel glass" id="panel">
+  <button data-k="flat" class="on">Cristal</button>
+  <button data-k="norefract" class="on">Refracción</button>
+  <button data-k="nocolor" class="on">Fondo con color</button>
+</div>
+
+<div class="overlay" id="ov">
+  <div class="dialog glass">
+    <div class="av big" style="background:linear-gradient(135deg,#9b6cf0,#4a9eff)">L</div>
+    <h3>Luna Martínez</h3><p>@luna.mx</p>
+    <p style="margin-top:12px;color:var(--txt)">¿Quieres abrir este perfil en Instagram?</p>
+    <div class="acts"><button class="btn ghost press" data-close>Cancelar</button><button class="btn press" data-close>Abrir perfil</button></div>
+  </div>
+</div>
+
+<script>
+  // tarjetas inventadas
+  const people = ['Luna Martínez|luna.mx','Carlos Ruiz|carlos_dev','Valeria Foto|vale.foto','Diego Run|diego.run','Mariana K|mariana_k',
+    'Andrés G.|andres.gm','Ximena V.|ximena.v','Fer Music|fer.music','Dani Cocina|dani.cook','Isa Viajes|isa_travel','Cami Libros|cami.books',
+    'Tomás Ph|tomas.ph','Nati Dance|nati_dance','Seba Code|seba.code','Paula Sky|paula.sky','Leo Gamer|leo_gamer','Regi Makeup|regi.makeup',
+    'Emi Skate|emi.skate','Nico Films|nico.films','Majo Plants|majo.plants','Beto Tacos|beto_tacos','Ana Lux|ana.lux','Gabo Drums|gabo.drums','Lu Pets|lu.pets'];
+  const g = document.getElementById('grid');
+  g.innerHTML = people.map((p,i)=>{ const [n,u] = p.split('|'), h = (i*47)%360;
+    return `<div class="user">${i===0?'<span class="star">★</span>':''}<div class="av" style="background:linear-gradient(135deg,hsl(${h},70%,58%),hsl(${(h+50)%360},70%,42%))">${n[0]}</div>
+      <div><b>${n}</b><span>@${u}</span></div><button class="more">⋯</button>
+      ${i===2?`<div class="menu glass"><div class="mi"><span style="color:#f5c518">★</span>Fijar</div><hr><div class="mi"><i style="background:#4cb782"></i>Mejor amigo</div><div class="mi"><i style="background:#e0607e"></i>Amor</div><div class="mi"><i style="background:#4a9eff"></i>Familia</div></div>`:''}</div>`; }).join('');
+
+  // pastilla liquida de las pestañas
+  const pill = document.getElementById('pill'), btns = [...document.querySelectorAll('nav button')];
+  function place(b, anim){ pill.style.left = b.offsetLeft + 'px'; pill.style.width = b.offsetWidth + 'px';
+    if(anim){ pill.classList.remove('squish'); void pill.offsetWidth; pill.classList.add('squish'); } }
+  btns.forEach(b=>b.onclick=()=>{ btns.forEach(x=>x.classList.toggle('on', x===b)); place(b, true); });
+  requestAnimationFrame(()=>place(btns[0], false));
+
+  // ventana centrada
+  const ov = document.getElementById('ov');
+  document.getElementById('openDlg').onclick = ()=>ov.classList.add('show');
+  ov.onclick = e=>{ if(e.target===ov || e.target.closest('[data-close]')) ov.classList.remove('show'); };
+
+  // interruptores (encendido = efecto activo)
+  document.getElementById('panel').onclick = e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    b.classList.toggle('on'); document.body.classList.toggle(b.dataset.k, !b.classList.contains('on'));
+  };
+</script>
+</body>
+</html>
