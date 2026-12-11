@@ -345,6 +345,24 @@
   /* ---------- cambios ---------- */
   .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   .cols.two{grid-template-columns:repeat(2,1fr)}
+  /* ---- menu de Track: que trackear ---- */
+  .dialog.topts{width:520px;text-align:left}
+  .dialog.topts h3,.dialog.topts > p{text-align:center}
+  .topt{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);
+    background:var(--panel2);color:var(--txt);cursor:pointer;text-align:left;font:inherit;transition:border-color .2s,background .2s,transform .15s}
+  .topt:hover:not(:disabled){border-color:var(--main);transform:translateY(-1px)}
+  .topt.on{border-color:var(--main-hi);background:color-mix(in srgb, var(--main) 14%, var(--panel2))}
+  .topt:disabled{opacity:.45;cursor:not-allowed}
+  .topt .r{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);flex:none}
+  .topt.on .r{border:5px solid var(--main-hi)}
+  .topt .tx{flex:1} .topt b{display:block;font-size:14px} .topt small{color:var(--mut);font-size:12px}
+  .topt .dd{flex:none;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--panel);color:var(--mut);white-space:nowrap}
+  .topt .dd.d4,.topt .dd.d5{color:var(--bad)} .topt .dd.d3{color:var(--warn, #e8913a)}
+  .dialog .tnote2{margin-top:14px;font-size:12.5px;color:var(--mut);text-align:center;line-height:1.5}
+  .hero .why{display:block;margin-top:6px;padding:0;font-size:12.5px} .hero .why[hidden]{display:none}
+  .dialog.whyd{width:470px;text-align:left} .dialog.whyd h3{text-align:center}
+  .dialog.whyd p{margin-top:10px;line-height:1.55;color:var(--txt);font-size:13.5px} .dialog.whyd p.m{color:var(--mut)}
+  .dialog.whyd .warn{margin-top:12px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb, var(--bad) 10%, var(--panel2));border:1px solid color-mix(in srgb, var(--bad) 35%, var(--line));font-size:13px;line-height:1.5}
   /* ---- Seguimiento: trackear a una persona ---- */
   .ttip{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;margin-bottom:12px;border-color:color-mix(in srgb, var(--info) 45%, var(--line));
     background:color-mix(in srgb, var(--info) 8%, var(--panel));font-size:13.5px;line-height:1.5;animation:pop .4s}
@@ -433,6 +451,7 @@
         <div class="info">
           <b id="hTitle">Listo para hacer track</b>
           <span id="hSub">Se abrirá Instagram para que inicies sesión.</span>
+          <button class="link why" id="whySlow" hidden>¿Por qué tarda tanto?</button>
           <div class="prog"><i id="hBar"></i></div>
         </div>
         <div class="act">
@@ -552,9 +571,7 @@
           <button class="btn" id="tSave">Elegir</button>
           <button class="link" id="tClear" hidden>Quitar</button>
         </div>
-        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Se trackea junto con tu Track, una vez cada 3 días. Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
-        <div class="tself"><div class="lbl"><b>Incluir mis seguidores y seguidos en el track</b><small>Apágalo si cargas tus datos por .zip</small></div>
-          <button class="switch" id="tSelf" aria-label="Incluir mis seguidores y seguidos"></button></div>
+        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Al pulsar Track eliges qué leer: todo, solo tus listas o solo las suyas. Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
         <div class="tgo"><p id="tEta"></p><button class="btn" id="tTrack">Track</button></div>
       </div>
       <div id="tBody"></div>
@@ -930,6 +947,8 @@ function etaText(e){
 }
 function etaNote(e){
   if(!e) return '';
+  if(e.people !== undefined && e.f === undefined)
+    return `Son ${num(e.people)} personas: tardará ${etaText(e)}. El siguiente track podrá hacerse en ${e.days} ${e.days===1?'día':'días'}.`;
   const own = e.f || e.g ? `${num(e.f)} seguidores y ${num(e.g)} seguidos` : '';
   const x = e.xu ? (e.xf || e.xg ? `${num(e.xf)} seguidores y ${num(e.xg)} seguidos de @${esc(e.xu)}` : `el perfil de @${esc(e.xu)}`) : '';
   const what = own && x ? `tus ${own} + ${x}` : own || x;
@@ -951,7 +970,7 @@ function renderHero(){
       btn.disabled = true;
       btn.textContent = d ? `En ${d} d ${h} h` : h ? `En ${h} h ${m} min` : `En ${m} min`;
       $('#hTitle').textContent = 'Track en cooldown';
-      $('#hSub').textContent = `Para no llamar la atención de Instagram, el track automático se puede usar una vez cada ${days} días. ${who}`;
+      $('#hSub').textContent = `Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: ${days} ${days===1?'día':'días'}). ${who}`;
       $('#hBar').style.width = (100 - left/(days*864e5)*100).toFixed(1)+'%';
       renderTargetSetup();
       return;
@@ -971,12 +990,50 @@ function startRunning(){
   $('#trackBtn').disabled = true; $('#trackBtn').textContent = 'Trabajando…';
   $('#hBar').style.width = '3%';
   $('#result').classList.remove('show');
+  $('#whySlow').hidden = false;
   renderTargetSetup();
 }
-$('#trackBtn').onclick = async ()=>{
-  const r = await pywebview.api.track_auto();
+$('#trackBtn').onclick = ()=> openTrackMenu();
+/* menu de Track: que trackear, cuanto tarda y cuanto hay que esperar despues */
+let trackPick = 'all';
+function openTrackMenu(){
+  const opts = state.trackOptions || [];
+  if(!opts.length){ startTrack(['own_f','own_g']); return; }
+  if(!opts.some(o=>o.key===trackPick && !o.disabled)) trackPick = 'all';
+  const row = o => {
+    const time = o.unknown ? 'Se calculará al empezar' : (o.people ? `${num(o.people)} personas · ${etaText(o)}` : 'Aún no hay datos para calcularlo');
+    const days = o.unknown ? '' : `<span class="dd d${o.days}">Siguiente en ${o.days} ${o.days===1?'día':'días'}</span>`;
+    return `<button class="topt${o.key===trackPick?' on':''}" data-k="${o.key}"${o.disabled?' disabled':''}>
+      <span class="r"></span><span class="tx"><b>${esc(o.label)}</b><small>${o.disabled ? esc(o.disabled) : time}</small></span>${o.disabled ? '' : days}</button>`;
+  };
+  const d = showDialog(`<h3>¿Qué quieres trackear?</h3><p>Cuantas más personas, más tarda y más hay que esperar para el siguiente track.</p>
+    ${opts.map(row).join('')}
+    <p class="tnote2">La espera va de <b>1 día</b> (pocas personas) hasta <b>5 días</b> (muchas). Para tus propios datos es mejor el <b>.zip</b>: no gasta espera.</p>
+    <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button><button class="btn" data-a="go">Empezar</button></div>`,
+    {Escape: closeDialog, Enter: ()=>go()});
+  d.classList.add('topts');
+  d.onclick = e=>{ const b = e.target.closest('.topt'); if(!b || b.disabled) return;
+    trackPick = b.dataset.k; d.querySelectorAll('.topt').forEach(x=>x.classList.toggle('on', x===b)); };
+  d.querySelector('[data-a=no]').onclick = closeDialog;
+  const go = ()=>{ const o = opts.find(x=>x.key===trackPick); if(!o || o.disabled) return; closeDialog(); startTrack(o.parts); };
+  d.querySelector('[data-a=go]').onclick = go;
+}
+async function startTrack(parts){
+  const r = await pywebview.api.track_auto(parts);
   if(!r.ok){ toast(r.error, true); return; }
   startRunning();
+}
+/* "¿Por que tarda tanto?" */
+$('#whySlow').onclick = ()=>{
+  const d = showDialog(`<div class="okc" style="background:color-mix(in srgb, var(--info) 16%, var(--panel));color:var(--info)">?</div>
+    <h3>¿Por qué tarda tanto?</h3>
+    <p>Las redes sociales vigilan la actividad que parece automática. Si una cuenta pide muchas listas muy rápido, pueden limitarla un tiempo, pedirle verificación o incluso sancionarla.</p>
+    <p>Por eso FollowLog va <b>despacio a propósito</b>: lee poco a poco, con pausas al azar, como una persona revisando la lista, y deja días de espera entre un track y otro.</p>
+    <div class="warn">Aun así, <b>no es 100 % seguro</b>: hacer muchos tracks o trackear cuentas muy grandes puede dejar marcas en el historial de tu cuenta.</div>
+    <p class="m">Recomendación: para tus propios datos usa el <b>.zip</b> oficial («Descargar tu información»), que no hace peticiones ni pide contraseña, y deja el track con sesión para la otra persona.</p>
+    <div class="acts"><button class="btn" data-a="ok">Entendido</button></div>`, {Escape: closeDialog, Enter: closeDialog});
+  d.classList.add('whyd');
+  d.querySelector('[data-a=ok]').onclick = closeDialog;
 };
 $('#logoutBtn').onclick = async ()=>{
   if(!confirm('¿Cerrar la sesión de Instagram guardada en la app? La próxima vez tendrás que iniciar sesión de nuevo.')) return;
@@ -1010,7 +1067,7 @@ window.onTrackEvent = (kind, p)=>{
     $('#hBar').style.width = (85 + 15*p.done/Math.max(1,p.total)).toFixed(1)+'%';
   }
   if(kind==='done'){
-    running = false; trackEta = null; targetData = null; renderTargetSetup();
+    running = false; trackEta = null; targetData = null; $('#whySlow').hidden = true; renderTargetSetup();
     if(p.ok && p.targetOnly){ $('#hBar').style.width = '100%'; applyState(p.state);
       toast(`Seguimiento de @${p.target ? p.target.u : ''} guardado`); go('target'); return; }
     if(p.ok && p.target) setTimeout(()=>toast(`También se guardó el seguimiento de @${p.target.u}`), 2600);
@@ -1244,13 +1301,12 @@ function renderTargetSetup(){
   if(document.activeElement !== inp) inp.value = t ? t.u : '';
   $('#tSave').textContent = t ? 'Cambiar' : 'Elegir';
   $('#tClear').hidden = !t;
-  $('#tSelf').classList.toggle('on', state.trackSelf !== false);
   const tb = $('#tTrack'), mb = $('#trackBtn');
   tb.disabled = running || mb.disabled; tb.textContent = running ? 'Trabajando…' : mb.textContent;
-  const est = state.trackEstimate;
-  $('#tEta').innerHTML = !t && state.trackSelf === false ? 'Elige a una persona o activa tus listas para poder hacer track.'
-    : t && !t.profile ? `El primer track de <b>@${esc(t.u)}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.`
-    : est ? etaNote(est) : 'Elige a una persona para trackearla en tu próximo track.';
+  const all = (state.trackOptions || []).find(o=>o.key==='all');
+  $('#tEta').innerHTML = !t ? 'Elige a una persona para poder trackearla.'
+    : !t.profile ? `El primer track de <b>@${esc(t.u)}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.`
+    : all ? `Trackear todo (tus listas + @${esc(t.u)}): <b>${num(all.people)}</b> personas, ${etaText(all)}. Siguiente track en <b>${all.days} ${all.days===1?'día':'días'}</b>.` : '';
 }
 $('#tSave').onclick = async ()=>{
   const r = await pywebview.api.set_target($('#tIn').value);
@@ -1263,7 +1319,6 @@ $('#tClear').onclick = async ()=>{
   const r = await pywebview.api.clear_target(); if(!r.ok){ toast(r.error, true); return; }
   targetData = null; applyState(r.state); renderTarget();
 };
-$('#tSelf').onclick = async ()=>{ const r = await pywebview.api.set_track_self(state.trackSelf === false); applyState(r.state); };
 $('#tTrack').onclick = ()=> $('#trackBtn').click();
 
 function tSegHtml(d){

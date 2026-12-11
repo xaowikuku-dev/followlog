@@ -58,6 +58,10 @@ PACE_TIERS = [
     (None,  (7.0, 13.0), (40.0, 75.0), (4, 6), (60.0, 120.0)),
 ]
 PER_PAGE = {"followers": 18, "following": 25}   # personas que devuelve Instagram por pagina (medido)
+# Que se puede trackear en cada track (el usuario elige al pulsar Track)
+PARTS = ("own_f", "own_g", "x_f", "x_g")   # mis seguidores, mis seguidos, seguidores de X, seguidos de X
+# Espera hasta el siguiente track segun cuantas personas se leyeron: (hasta N personas, dias)
+COOLDOWN_TIERS = [(500, 1), (1500, 2), (3000, 3), (6000, 4), (None, 5)]
 AUTO_ORIGIN = "Track automático"
 IG_APP_ID = "936619743392459"  # id publico que usa la web de Instagram
 PAGE_SIZE = 50
@@ -529,11 +533,6 @@ def target_cfg():
     return t if t.get("u") else None
 
 
-def track_self_on():
-    """Si el track automatico lee tambien tus propias listas (se puede apagar si las cargas por .zip)."""
-    return load_config().get("trackSelf", True) is not False
-
-
 def load_profile(tid):
     try:
         with open(os.path.join(target_dir(tid), "perfil.json"), encoding="utf-8") as fh:
@@ -616,7 +615,11 @@ def build_state():
     if tgt and tgt["lastFecha"] and (not last_auto or tgt["lastFecha"] > last_auto):
         last_auto = tgt["lastFecha"]   # el track de la otra persona tambien gasta el cooldown
     next_auto = None
-    if last_auto:
+    cfg0 = load_config()
+    if cfg0.get("cooldownUntil"):   # desde la v1.1.1: la espera depende de cuantas personas se leyeron
+        if cfg0["cooldownUntil"] > datetime.now().strftime("%Y-%m-%dT%H:%M:%S"):
+            next_auto = cfg0["cooldownUntil"]
+    elif last_auto:
         nxt = datetime.strptime(last_auto, "%Y-%m-%d %H:%M:%S") + timedelta(days=COOLDOWN_DAYS)
         if nxt > datetime.now():
             next_auto = nxt.strftime("%Y-%m-%dT%H:%M:%S")
@@ -633,10 +636,11 @@ def build_state():
         cfg.get("account") or any(h["origen"].startswith(AUTO_ORIGIN) for h in history))
     return {"history": list(reversed(history)), "diffs": list(reversed(diffs)), "current": current,
             "followingDiffs": list(reversed(g_diffs)), "relations": rel,
-            "trackEstimate": combined_estimate(current, following, tgt),
-            "target": tgt, "trackSelf": track_self_on(),
+            "trackEstimate": estimate_track(len(current), len(following)) if current else None,
+            "trackOptions": track_options(len(current), len(following), tgt),
+            "target": tgt,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
-            "photos": photos, "nextAuto": next_auto, "cooldownDays": COOLDOWN_DAYS,
+            "photos": photos, "nextAuto": next_auto, "cooldownDays": cfg0.get("lastCooldownDays") or COOLDOWN_DAYS,
             "account": cfg.get("account"), "logged": bool(logged), "labels": load_labels(),
             "version": APP_VERSION, "updatesConfigured": bool(UPDATE_REPO),
             "tutorialDone": bool(cfg.get("tutorialDone")), "ui": cfg.get("ui") or {},
@@ -651,6 +655,7 @@ def save_target(tprof, info, now):
     origin = f"Seguimiento de @{tprof['u']}"
     if info.get("followers") is not None:
         save_snapshot(info["followers"], origin, "followers", now, base)
+    if info.get("following") is not None:
         save_snapshot(info["following"], origin, "following", now, base)
     prof = load_profile(xid)
     prof["id"] = xid
@@ -665,24 +670,41 @@ def save_target(tprof, info, now):
     save_config(target={"u": tprof["u"].lower(), "id": xid} if cfg.get("u", "").lower() in ("", tprof["u"].lower())
                 else cfg)
     log(f"Seguimiento de @{tprof['u']} guardado"
-        + (f": {len(info['followers'])} seguidores y {len(info['following'])} seguidos" if info.get("followers") is not None
-           else " (perfil privado: solo foto y números)"))
+        + ("" if tprof.get("read") else " (perfil privado: solo foto y números)"))
 
 
-def combined_estimate(current, following, tgt):
-    """Tiempo aproximado del proximo track: tus listas (si se leen) + las de la persona que sigues."""
-    own = track_self_on()
-    nf, ng = (len(current), len(following)) if own else (0, 0)
+def own_counts():
+    """Cuantos seguidores y seguidos tenias en tus ultimos tracks (para estimar el siguiente)."""
+    f = list_snapshots("followers")
+    g = list_snapshots("following")
+    return (load_snapshot(f[-1])[0]["total"] if f else 0, load_snapshot(g[-1])[0]["total"] if g else 0)
+
+
+def track_options(nf, ng, tgt):
+    """Opciones del menu de Track: que se lee, cuantas personas, cuanto tarda y cuantos dias de espera deja."""
     prof = (tgt or {}).get("profile") or {}
-    if tgt and prof.get("read", True):
-        xf, xg = prof.get("followers"), prof.get("following")
-    else:
-        xf = xg = 0
-    if own and not current and not tgt:
-        return None
-    if tgt and not prof and not (own and current):
-        return None                       # aun no se sabe cuantos seguidores tiene la otra persona
-    return estimate_track(nf, ng, "all", xf, xg, tgt["u"] if tgt else None)
+    known = bool(prof)
+    readable = prof.get("read", True)
+    xf, xg = (prof.get("followers") or 0, prof.get("following") or 0) if known else (0, 0)
+    u = tgt["u"] if tgt else None
+    defs = [("all", "Trackear todo", ["own_f", "own_g"] + (["x_f", "x_g"] if tgt and readable else [])),
+            ("own_f", "Solo mis seguidores", ["own_f"]),
+            ("own_g", "Solo mis seguidos", ["own_g"])]
+    if tgt:
+        defs += [("x_f", f"Solo los seguidores de @{u}", ["x_f"]), ("x_g", f"Solo los seguidos de @{u}", ["x_g"])]
+    size = {"own_f": ("followers", nf), "own_g": ("following", ng), "x_f": ("followers", xf), "x_g": ("following", xg)}
+    out = []
+    for key, label, parts in defs:
+        lists = [size[p] for p in parts]
+        people = sum(n for _, n in lists)
+        est = estimate_lists(lists)
+        disabled = None
+        if key in ("x_f", "x_g") and known and not readable:
+            disabled = f"El perfil de @{u} es privado y no lo sigues"
+        out.append({"key": key, "label": label, "parts": parts, "people": people, "lo": est["lo"], "hi": est["hi"],
+                    "days": cooldown_days(people), "unknown": any(p.startswith("x_") for p in parts) and not known,
+                    "disabled": disabled})
+    return out
 
 
 def record_open():
@@ -951,35 +973,40 @@ class InstagramSession:
                 "following": (u.get("edge_follow") or {}).get("count") or 0,
                 "picUrl": u.get("profile_pic_url_hd") or u.get("profile_pic_url") or ""}
 
-    def _plan(self, uid, mode, own=True, tprof=None):
-        """Mira cuantos seguidores y seguidos hay que leer, elige el ritmo y avisa del tiempo aproximado."""
-        if not own:
-            xf, xg = (tprof["followers"], tprof["following"]) if tprof and tprof.get("read") else (0, 0)
-            self._counts = {"followers": 0, "following": 0}
-            self._pace = track_pace(xf + xg)
-            est = estimate_track(0, 0, "all", xf, xg, tprof["u"] if tprof else None)
-            log(f"Solo @{tprof['u'] if tprof else '?'}: {xf} seguidores y {xg} seguidos; "
-                f"track estimado de {est['lo'] // 60}-{-(-est['hi'] // 60)} min")
-            self.push("eta", est)
-            return
-        nf = ng = None
-        try:
-            user = (self._get(f"https://www.instagram.com/api/v1/users/{uid}/info/") or {}).get("user") or {}
-            nf, ng = user.get("follower_count"), user.get("following_count")
-        except TrackError as e:
-            log(f"No se pudo leer el número de seguidores ({e}); se usa el último track")
-        if not isinstance(nf, int) or not isinstance(ng, int):
-            last = build_state().get("trackEstimate") or {}
-            nf, ng = last.get("f") or 500, last.get("g") or 100
+    def _plan(self, uid, parts, tprof=None):
+        """Mira cuantas personas hay que leer, elige el ritmo y avisa del tiempo aproximado."""
+        nf = ng = 0
+        if parts & {"own_f", "own_g"}:
+            nf = ng = None
+            try:
+                user = (self._get(f"https://www.instagram.com/api/v1/users/{uid}/info/") or {}).get("user") or {}
+                nf, ng = user.get("follower_count"), user.get("following_count")
+            except TrackError as e:
+                log(f"No se pudo leer el número de seguidores ({e}); se usa el último track")
+            if not isinstance(nf, int) or not isinstance(ng, int):
+                last = own_counts()
+                nf, ng = last[0] or 500, last[1] or 100
         self._counts = {"followers": nf, "following": ng}
-        xf, xg = (tprof["followers"], tprof["following"]) if tprof and tprof.get("read") else (0, 0)
-        self._pace = track_pace(nf + ng + xf + xg)
-        est = estimate_track(nf, ng, mode, xf, xg, tprof["u"] if tprof else None)
-        log(f"Cuenta con {nf} seguidores y {ng} seguidos: track estimado de {est['lo'] // 60}-{-(-est['hi'] // 60)} min")
+        lists = []
+        if "own_f" in parts:
+            lists.append(("followers", nf))
+        if "own_g" in parts:
+            lists.append(("following", ng))
+        if tprof and tprof.get("read"):
+            if "x_f" in parts:
+                lists.append(("followers", tprof["followers"]))
+            if "x_g" in parts:
+                lists.append(("following", tprof["following"]))
+        total = sum(n for _, n in lists)
+        self._pace = track_pace(total)
+        est = estimate_lists(lists)
+        est.update({"people": total, "days": cooldown_days(total)})
+        self._planned = total
+        log(f"Track de {', '.join(sorted(parts))}: {total} personas; estimado {est['lo'] // 60}-{-(-est['hi'] // 60)} min")
         self.push("eta", est)
 
     # ---- flujo completo
-    def run(self, mode="all"):
+    def run(self, mode="all", parts=None):
         """mode='all': seguidores + seguidos. mode='following': solo seguidos."""
         self.push("status", {"text": "Abriendo Instagram…"})
         self._ensure_window()
@@ -1014,53 +1041,62 @@ class InstagramSession:
 
         self.win.hide()
         log(f"Sesión de la cuenta con ID {uid} (modo {mode})")
-        own = mode != "all" or track_self_on()
-        tgt = target_cfg() if mode == "all" else None
-        if not own and not tgt:
-            raise TrackError("No hay nada que trackear: activa tus listas o elige a una persona en Seguimiento.")
+        parts = set(parts or ("own_f", "own_g") if mode == "all" else {"own_g"})
+        tgt = target_cfg() if parts & {"x_f", "x_g"} else None
+        if parts & {"x_f", "x_g"} and not tgt:
+            raise TrackError("Elige primero a una persona en la pestaña Seguimiento.")
         tprof = None
         if tgt:
             self.push("status", {"text": f"Buscando a @{tgt['u']}…"})
             tprof = self._target_profile(tgt["u"])
             tprof["read"] = (not tprof["private"]) or tprof["followedByMe"] or tprof["id"] == str(uid)
-        self._plan(uid, mode, own, tprof)
+        self._plan(uid, parts, tprof)
 
-        followers, following = [], []
-        if own:
-            followers, following = self._own_lists(uid, mode)
-        target_info = self._track_target(tprof, after_own=own) if tprof else None
+        followers, following = self._own_lists(uid, "own_f" in parts, "own_g" in parts)
+        did_own = bool(parts & {"own_f", "own_g"})
+        target_info = self._track_target(tprof, "x_f" in parts, "x_g" in parts, after_own=did_own) if tprof else None
         save_config(logged=True)
 
         now = datetime.now()
         f_name = None
-        if own:
-            f_name = save_snapshot(followers, AUTO_ORIGIN, "followers", now) if followers else None
+        if "own_f" in parts and followers:
+            f_name = save_snapshot(followers, AUTO_ORIGIN, "followers", now)
+        if "own_g" in parts:
             save_snapshot(following, AUTO_ORIGIN if mode == "all" else "Solo seguidos", "following", now)
         if tprof:
             save_target(tprof, target_info, now)
+        if mode == "all":   # espera hasta el siguiente track, segun cuantas personas se leyeron
+            read = len(followers) + len(following) + sum(len(v or []) for v in (target_info or {}).values())
+            people = max(read, getattr(self, "_planned", 0))   # lo anunciado al empezar, o lo leido si fue mas
+            days = cooldown_days(people)
+            until = now + timedelta(days=days)
+            save_config(cooldownUntil=until.strftime("%Y-%m-%dT%H:%M:%S"), lastCooldownDays=days)
+            log(f"{people} personas leídas: siguiente track en {days} día(s)")
         return f_name, tprof
 
-    def _own_lists(self, uid, mode):
-        """Tus seguidores (en modo all) y a quien sigues, con sus fotos."""
-        followers = []
-        if mode == "all":
+    def _own_lists(self, uid, want_f, want_g):
+        """Tus seguidores y/o a quien sigues, con sus fotos."""
+        followers, following = [], []
+        if want_f:
             self.push("status", {"text": "Leyendo seguidores…"})
             followers = self._fetch_list(uid, "followers")
             if not followers:
                 raise TrackError("Instagram devolvió la lista de seguidores vacía. Inténtalo más tarde.")
-            self.push("pause", {"text": f"Seguidores listos ({num_es(len(followers))}). Descanso antes de leer a quién sigues…"})
-            self._sleep(random.uniform(*self._pace["between"]))
-        self.push("status", {"text": "Leyendo a quién sigues…"})
-        following = self._fetch_list(uid, "following")
-
+        if want_g:
+            if want_f:
+                self.push("pause", {"text": f"Seguidores listos ({num_es(len(followers))}). Descanso antes de leer a quién sigues…"})
+                self._sleep(random.uniform(*self._pace["between"]))
+            self.push("status", {"text": "Leyendo a quién sigues…"})
+            following = self._fetch_list(uid, "following")
         everyone = list({p["id"]: p for p in followers + following}.values())
-        self.push("status", {"text": "Descargando fotos de perfil…"})
-        download_photos(everyone, lambda n: self.push("photos", {"done": n, "total": len(everyone)}))
+        if everyone:
+            self.push("status", {"text": "Descargando fotos de perfil…"})
+            download_photos(everyone, lambda n: self.push("photos", {"done": n, "total": len(everyone)}))
         for p in followers + following:
             p.pop("pic", None)
         return followers, following
 
-    def _track_target(self, tprof, after_own):
+    def _track_target(self, tprof, want_f=True, want_g=True, after_own=False):
         """Lee los seguidores y seguidos de la otra persona (si su perfil se puede ver) y su foto de perfil."""
         u, xid = tprof["u"], tprof["id"]
         info = {"followers": None, "following": None}
@@ -1068,19 +1104,24 @@ class InstagramSession:
             log(f"@{u} tiene el perfil privado y no la sigues: solo se guarda su perfil")
             self.push("status", {"text": f"@{u} tiene el perfil privado: solo se guarda su foto y sus números"})
         else:
-            if after_own:
+            if after_own and (want_f or want_g):
                 self.push("pause", {"text": f"Tus listas están listas. Descanso antes de leer a @{u}…"})
                 self._sleep(random.uniform(*self._pace["between"]))
-            self.push("status", {"text": f"Leyendo los seguidores de @{u}…"})
-            xf = self._fetch_list(xid, "followers", tprof["followers"], f"seguidores de @{u}", TARGET_LIST_CAP)
-            self.push("pause", {"text": f"Seguidores de @{u} listos ({num_es(len(xf))}). Descanso antes de leer a quién sigue…"})
-            self._sleep(random.uniform(*self._pace["between"]))
-            self.push("status", {"text": f"Leyendo a quién sigue @{u}…"})
-            xg = self._fetch_list(xid, "following", tprof["following"], f"seguidos de @{u}", TARGET_LIST_CAP)
-            people = list({p["id"]: p for p in xf[:TARGET_PHOTO_CAP] + xg[:TARGET_PHOTO_CAP]}.values())
-            self.push("status", {"text": f"Descargando fotos de @{u}…"})
-            download_photos(people, lambda n: self.push("photos", {"done": n, "total": len(people)}))
-            for p in xf + xg:
+            xf = xg = None
+            if want_f:
+                self.push("status", {"text": f"Leyendo los seguidores de @{u}…"})
+                xf = self._fetch_list(xid, "followers", tprof["followers"], f"seguidores de @{u}", TARGET_LIST_CAP)
+            if want_g:
+                if want_f:
+                    self.push("pause", {"text": f"Seguidores de @{u} listos ({num_es(len(xf))}). Descanso antes de leer a quién sigue…"})
+                    self._sleep(random.uniform(*self._pace["between"]))
+                self.push("status", {"text": f"Leyendo a quién sigue @{u}…"})
+                xg = self._fetch_list(xid, "following", tprof["following"], f"seguidos de @{u}", TARGET_LIST_CAP)
+            people = list({p["id"]: p for p in (xf or [])[:TARGET_PHOTO_CAP] + (xg or [])[:TARGET_PHOTO_CAP]}.values())
+            if people:
+                self.push("status", {"text": f"Descargando fotos de @{u}…"})
+                download_photos(people, lambda n: self.push("photos", {"done": n, "total": len(people)}))
+            for p in (xf or []) + (xg or []):
                 p.pop("pic", None)
             info = {"followers": xf, "following": xg}
         key = pic_key(tprof.get("picUrl"))
@@ -1148,16 +1189,19 @@ class Api:
         return build_state()
 
     # ---- track automatico
-    def track_auto(self):
+    def track_auto(self, parts=None):
         if self._busy:
             return {"ok": False, "error": "Ya hay un track en marcha."}
         nxt = build_state()["nextAuto"]
         if nxt:
             return {"ok": False, "error": "Todavía estás en cooldown.", "nextAuto": nxt}
-        if not track_self_on() and not target_cfg():
-            return {"ok": False, "error": "No hay nada que trackear: activa tus listas o elige a una persona en Seguimiento."}
+        parts = [p for p in (parts or ["own_f", "own_g"]) if p in PARTS]
+        if not parts:
+            return {"ok": False, "error": "Elige qué quieres trackear."}
+        if any(p.startswith("x_") for p in parts) and not target_cfg():
+            return {"ok": False, "error": "Elige primero a una persona en la pestaña Seguimiento."}
         self._busy = True
-        threading.Thread(target=self._run, args=("all",), daemon=True).start()
+        threading.Thread(target=self._run, args=("all", parts), daemon=True).start()
         return {"ok": True}
 
     def track_following(self):
@@ -1170,14 +1214,14 @@ class Api:
         threading.Thread(target=self._run, args=("following",), daemon=True).start()
         return {"ok": True}
 
-    def _run(self, mode):
+    def _run(self, mode, parts=None):
         result = {"ok": False, "error": "El track se interrumpió."}
         try:
-            fname, tprof = self._ig.run(mode)
+            fname, tprof = self._ig.run(mode, parts)
             if mode == "all" and fname:
                 result = import_result(fname)
             elif mode == "all":
-                result = {"ok": True, "targetOnly": True, "state": build_state()}
+                result = {"ok": True, "targetOnly": bool(tprof), "followingOnly": not tprof, "state": build_state()}
             else:
                 result = {"ok": True, "followingOnly": True, "state": build_state()}
             if tprof:
@@ -1233,10 +1277,6 @@ class Api:
         if self._busy:
             return {"ok": False, "error": "Espera a que termine el track."}
         save_config(target=None)
-        return {"ok": True, "state": build_state()}
-
-    def set_track_self(self, on):
-        save_config(trackSelf=bool(on))
         return {"ok": True, "state": build_state()}
 
     def logout(self):
@@ -1673,6 +1713,13 @@ def track_pace(total):
     for limit, page, long_, every, between in PACE_TIERS:
         if limit is None or total <= limit:
             return {"page": page, "long": long_, "every": every, "between": between}
+
+
+def cooldown_days(people):
+    """Dias de espera hasta el siguiente track: mas personas leidas, mas espera (de 1 a 5 dias)."""
+    for limit, days in COOLDOWN_TIERS:
+        if limit is None or people <= limit:
+            return days
 
 
 def estimate_lists(lists):
