@@ -23,3 +23,6 @@ ESTADO_DEL_PROYECTO.md
 contador/node_modules/
 contador/.wrangler/
 contador/.dev.vars
+
+# Imagenes para redes sociales
+redes/
