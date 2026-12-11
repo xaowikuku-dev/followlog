@@ -1,6 +1,8 @@
-name = "ig-tracker-contador"
+﻿name = "ig-tracker-contador"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
 
 [vars]
 TZ_OFFSET_HOURS = "-5"   # dia de Peru
@@ -12,7 +14,7 @@ KEEP_DAYS = "7"          # se borra lo de hace mas de 7 dias
 [[d1_databases]]
 binding = "DB"
 database_name = "ig-tracker-contador"
-database_id = "PENDIENTE"   # se rellena al crear la base de datos
+database_id = "ad79ac11-de10-4a69-969a-8327ba973697"
 
 [triggers]
 crons = ["17 6 * * *"]       # limpieza diaria
