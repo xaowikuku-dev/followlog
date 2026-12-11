@@ -14,7 +14,7 @@ App de escritorio para Windows (antes llamada IG Tracker) que lleva el control d
 
 ## Descargar
 
-Descarga el instalador `FollowLog-Setup-x.y.z.exe` desde la página de **[Releases](../../releases/latest)**.
+**[⬇ Descargar FollowLog](https://github.com/xaowikuku-dev/followlog/releases/latest/download/FollowLog-Setup.exe)** (siempre la última versión). También está en la página de **[Releases](../../releases/latest)**.
 
 - No necesita permisos de administrador.
 - Windows puede mostrar "Windows protegió su PC" porque el instalador no está firmado: **Más información → Ejecutar de todas formas**.

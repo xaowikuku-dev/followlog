@@ -21,6 +21,9 @@ if (-not $iscc) { throw "No se encontró Inno Setup (winget install JRSoftware.I
 if ($LASTEXITCODE) { throw "Inno Setup falló" }
 
 $out = "$root\build\instalador\FollowLog-Setup-$version.exe"
+# copia con nombre fijo: es la que usa el link de descarga directa
+#   https://github.com/xaowikuku-dev/followlog/releases/latest/download/FollowLog-Setup.exe
+Copy-Item $out "$root\build\instalador\FollowLog-Setup.exe" -Force
 $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
 Write-Host "Instalador: $out ($([math]::Round((Get-Item $out).Length/1MB,1)) MB)"
 Write-Host "SHA256: $hash"
