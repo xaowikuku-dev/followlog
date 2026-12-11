@@ -13,8 +13,8 @@ Descarga el instalador `IGTracker-Setup-x.y.z.exe` desde la página de **[Releas
 ## Privacidad
 
 - Inicias sesión en Instagram tú mismo, dentro de la app. La app nunca ve tu contraseña.
-- Todos tus datos (tracks, fotos, sesión) se guardan solo en tu PC, en `%USERPROFILE%\IG Tracker`. Nada se envía a ningún servidor.
-- La única conexión extra es la consulta de actualizaciones a GitHub.
+- Todos tus datos (tracks, fotos, sesión) se guardan solo en tu PC, en `%USERPROFILE%\IG Tracker`. Nada de tu cuenta se envía a ningún servidor.
+- Conexiones extra: la consulta de actualizaciones a GitHub y el contador **"Trackeos totales en la App"**. Al terminar un track, la app envía solo "+1" con un número al azar de la instalación y la versión (nada de tu cuenta). Se puede apagar en **Ajustes → Contador online**. El código del contador está en [`contador/`](contador).
 
 ## Aviso
 
@@ -27,3 +27,5 @@ powershell -ExecutionPolicy Bypass -File instalador\build_instalador.ps1
 ```
 
 Requiere Python 3.11 con `pywebview` y `pyinstaller`, e Inno Setup 6.
+
+Contador (Cloudflare Worker + D1): `cd contador; npm install; npx wrangler deploy`.
