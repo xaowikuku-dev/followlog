@@ -869,6 +869,20 @@ function applyState(s){
 }
 
 /* ---------- tarjeta de track + cooldown ---------- */
+/* tiempo aproximado de un track (segundos min/max) en texto: "unos 6–9 min" / "unas 2–3 h" */
+function etaText(e){
+  if(!e) return '';
+  const lo = Math.max(1, Math.round(e.lo / 60)), hi = Math.max(lo, Math.ceil(e.hi / 60));
+  if(hi < 90) return lo === hi ? `unos ${hi} min` : `unos ${lo}–${hi} min`;
+  const hl = Math.max(1, Math.round(lo / 60)), hh = Math.max(hl, Math.ceil(hi / 60));
+  return hl === hh ? `unas ${hh} h` : `unas ${hl}–${hh} h`;
+}
+function etaNote(e){
+  if(!e) return '';
+  return `Con ${num(e.f)} seguidores y ${num(e.g)} seguidos tardará ${etaText(e)}.` +
+         (e.hi > 3600 ? ' Para cuentas grandes es más rápido el .zip de Instagram.' : '');
+}
+let trackEta = null;   // estimacion del track en marcha (llega al iniciar sesion, con los numeros reales)
 function renderHero(){
   if(running) return;
   const hero = $('#hero'), btn = $('#trackBtn');
@@ -891,7 +905,7 @@ function renderHero(){
   }
   btn.disabled = false; btn.textContent = 'Track';
   $('#hTitle').textContent = state.history.length ? 'Track disponible' : 'Haz tu primer track';
-  $('#hSub').textContent = who;
+  $('#hSub').textContent = state.trackEstimate ? `${who} ${etaNote(state.trackEstimate)}` : who;
 }
 setInterval(renderHero, 30000);
 
@@ -919,7 +933,9 @@ function setStatus(title, sub){
   const rs = $('#rStatus'); if(rs) rs.textContent = title;
 }
 window.onTrackEvent = (kind, p)=>{
-  if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : 'Va despacio a propósito (un track completo tarda unos 8–9 minutos). No cierres la app.');
+  const slow = ()=> `Va despacio a propósito para cuidar tu cuenta. ${etaNote(trackEta || state.trackEstimate) || 'Puede tardar varios minutos.'} No cierres la app.`;
+  if(kind==='eta'){ trackEta = p; $('#hSub').textContent = slow(); }
+  if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : slow());
   if(kind==='pause') setStatus(p.text);
   if(kind==='progress'){
     const isF = p.kind === 'followers';
@@ -933,7 +949,7 @@ window.onTrackEvent = (kind, p)=>{
     $('#hBar').style.width = (85 + 15*p.done/Math.max(1,p.total)).toFixed(1)+'%';
   }
   if(kind==='done'){
-    running = false;
+    running = false; trackEta = null;
     if(!p.ok){ toast(p.error, true, true); renderHero(); if($('#relations.on')) renderRelations(); return; }
     $('#hBar').style.width = '100%';
     if(p.followingOnly){ applyState(p.state); toast('Lista de seguidos guardada'); return; }

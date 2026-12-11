@@ -288,7 +288,7 @@
       {before: () => go('track'), target: '#trackBtn', click: true,
        text: 'El botón Track lee quién te sigue y a quién sigues, y lo compara con la vez anterior. Púlsalo para probarlo.'},
       {target: '#hero', signal: 'trackDone', pad: 8, title: 'Leyendo tus listas…',
-       text: 'En la app real va despacio a propósito (unos 8–9 minutos) para cuidar tu cuenta. Esto es una simulación rápida.'},
+       text: 'En la app real va despacio a propósito para cuidar tu cuenta: tarda más o menos según tus seguidores y seguidos. Esto es una simulación rápida.'},
     ]},
     {title: 'Tus resultados', phases: [
       {target: ['#result', '#track .stats'], next: true, pad: 8,

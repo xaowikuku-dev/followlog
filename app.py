@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
 # contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
 # Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
@@ -45,10 +45,16 @@ COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or "https://ig-tracker-contado
 WINDOW_SIZE = (1311, 784)   # tamaño fijo de la ventana principal (px a escala 100 % de Windows)
 COOLDOWN_DAYS = 3
 # ritmo de las peticiones: pausado y variable, como alguien que baja por la lista sin prisa
-PAGE_DELAY = (4.0, 8.0)       # segundos entre paginas
-LONG_PAUSE = (15.0, 30.0)     # pausa larga de vez en cuando...
-LONG_EVERY = (5, 8)           # ...cada 5 a 8 paginas
-BETWEEN_LISTS = (30.0, 60.0)  # descanso entre la lista de seguidores y la de seguidos
+# El ritmo depende del tamaño de la cuenta (seguidores + seguidos): cuentas grandes van mas despacio
+# (menos riesgo de que Instagram se queje) y cuentas pequeñas algo mas rapido.
+#   (hasta N personas, segundos entre paginas, pausa larga, cada cuantas paginas, descanso entre listas)
+PACE_TIERS = [
+    (300,   (2.5, 5.0),  (8.0, 15.0),  (6, 9), (15.0, 30.0)),
+    (1500,  (4.0, 8.0),  (15.0, 30.0), (5, 8), (30.0, 60.0)),
+    (5000,  (5.0, 10.0), (25.0, 45.0), (4, 7), (45.0, 90.0)),
+    (None,  (7.0, 13.0), (40.0, 75.0), (4, 6), (60.0, 120.0)),
+]
+PER_PAGE = {"followers": 18, "following": 25}   # personas que devuelve Instagram por pagina (medido)
 AUTO_ORIGIN = "Track automático"
 IG_APP_ID = "936619743392459"  # id publico que usa la web de Instagram
 PAGE_SIZE = 50
@@ -537,6 +543,7 @@ def build_state():
         cfg.get("account") or any(h["origen"].startswith(AUTO_ORIGIN) for h in history))
     return {"history": list(reversed(history)), "diffs": list(reversed(diffs)), "current": current,
             "followingDiffs": list(reversed(g_diffs)), "relations": rel,
+            "trackEstimate": estimate_track(len(current), len(following)) if current else None,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
             "photos": photos, "nextAuto": next_auto, "cooldownDays": COOLDOWN_DAYS,
             "account": cfg.get("account"), "logged": bool(logged), "labels": load_labels(),
@@ -637,6 +644,8 @@ class InstagramSession:
         self.win = None
         self.loaded = threading.Event()
         self.closed = False
+        self._counts = None
+        self._pace = track_pace(500)
 
     # ---- ventana
     def _ensure_window(self):
@@ -755,7 +764,10 @@ class InstagramSession:
     def _fetch_list(self, uid, kind):
         """Lee una lista completa (followers o following) pagina a pagina, con calma."""
         people, seen, max_id, pages = [], set(), None, 0
-        next_long = random.randint(*LONG_EVERY)
+        pace = self._pace
+        expected = (self._counts or {}).get(kind) or 0
+        max_pages = max(120, expected // 10 + 30)   # tope de seguridad, segun el tamaño de la lista
+        next_long = random.randint(*pace["every"])
         label = "seguidores" if kind == "followers" else "a quién sigues"
         while True:
             url = f"https://www.instagram.com/api/v1/friendships/{uid}/{kind}/?count={PAGE_SIZE}"
@@ -765,9 +777,9 @@ class InstagramSession:
                 url += f"&max_id={max_id}"
             if pages and pages == next_long:  # de vez en cuando, una pausa larga
                 self.push("pause", {"text": f"Pausa breve para no ir rápido… ({num_es(len(people))} {label} leídos)"})
-                self._sleep(random.uniform(*LONG_PAUSE))
-                next_long += random.randint(*LONG_EVERY)
-            self._sleep(random.uniform(*PAGE_DELAY))
+                self._sleep(random.uniform(*pace["long"]))
+                next_long += random.randint(*pace["every"])
+            self._sleep(random.uniform(*pace["page"]))
             data = self._get(url)
             for u in data.get("users", []):
                 fid = str(u.get("pk_id") or u.get("pk") or u.get("id") or "")
@@ -779,10 +791,27 @@ class InstagramSession:
             pages += 1
             max_id = data.get("next_max_id")
             self.push("progress", {"kind": kind, "done": len(people), "more": bool(max_id)})
-            if not max_id or pages >= 120:
+            if not max_id or pages >= max_pages:
                 break
         log(f"Lista {kind} leída: {len(people)} personas en {pages} páginas")
         return people
+
+    def _plan(self, uid, mode):
+        """Mira cuantos seguidores y seguidos tiene la cuenta, elige el ritmo y avisa del tiempo aproximado."""
+        nf = ng = None
+        try:
+            user = (self._get(f"https://www.instagram.com/api/v1/users/{uid}/info/") or {}).get("user") or {}
+            nf, ng = user.get("follower_count"), user.get("following_count")
+        except TrackError as e:
+            log(f"No se pudo leer el número de seguidores ({e}); se usa el último track")
+        if not isinstance(nf, int) or not isinstance(ng, int):
+            last = build_state().get("trackEstimate") or {}
+            nf, ng = last.get("f") or 500, last.get("g") or 100
+        self._counts = {"followers": nf, "following": ng}
+        self._pace = track_pace(nf + ng)
+        est = estimate_track(nf, ng, mode)
+        log(f"Cuenta con {nf} seguidores y {ng} seguidos: track estimado de {est['lo'] // 60}-{-(-est['hi'] // 60)} min")
+        self.push("eta", est)
 
     # ---- flujo completo
     def run(self, mode="all"):
@@ -820,6 +849,7 @@ class InstagramSession:
 
         self.win.hide()
         log(f"Sesión de la cuenta con ID {uid} (modo {mode})")
+        self._plan(uid, mode)
 
         followers = []
         if mode == "all":
@@ -828,7 +858,7 @@ class InstagramSession:
             if not followers:
                 raise TrackError("Instagram devolvió la lista de seguidores vacía. Inténtalo más tarde.")
             self.push("pause", {"text": f"Seguidores listos ({num_es(len(followers))}). Descanso antes de leer a quién sigues…"})
-            self._sleep(random.uniform(*BETWEEN_LISTS))
+            self._sleep(random.uniform(*self._pace["between"]))
         self.push("status", {"text": "Leyendo a quién sigues…"})
         following = self._fetch_list(uid, "following")
 
@@ -1367,6 +1397,24 @@ def release_notes(rel):
     """Lineas "- ..." del texto de una release de GitHub: son las novedades que se muestran en la app."""
     notes = [ln.strip()[2:].strip() for ln in (rel.get("body") or "").splitlines() if ln.strip().startswith(("- ", "* "))]
     return notes[:8] or ["Mejoras y correcciones"]
+
+
+def track_pace(total):
+    """Ritmo del track segun cuantas personas hay que leer (seguidores + seguidos)."""
+    for limit, page, long_, every, between in PACE_TIERS:
+        if limit is None or total <= limit:
+            return {"page": page, "long": long_, "every": every, "between": between}
+
+
+def estimate_track(nf, ng, mode="all"):
+    """Tiempo aproximado de un track, en segundos (minimo y maximo), con el ritmo que le toca a la cuenta."""
+    pace = track_pace(nf + ng)
+    pages = (-(-nf // PER_PAGE["followers"]) if mode == "all" else 0) + -(-ng // PER_PAGE["following"])
+    longs = pages / ((pace["every"][0] + pace["every"][1]) / 2)
+    fixed = 25 + 10 + (nf + ng) * 0.06          # abrir Instagram + fotos de perfil
+    lo = fixed + pages * (pace["page"][0] + 3) + longs * pace["long"][0] + (pace["between"][0] if mode == "all" else 0)
+    hi = fixed + pages * (pace["page"][1] + 3) + longs * pace["long"][1] + (pace["between"][1] if mode == "all" else 0)
+    return {"lo": round(lo), "hi": round(hi), "f": nf, "g": ng}
 
 
 def _ver(v):
