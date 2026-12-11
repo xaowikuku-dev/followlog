@@ -4,12 +4,10 @@ App de escritorio para Windows que lleva el control de tus seguidores de Instagr
 
 ## Requisitos
 
-**No hace falta instalar Python ni nada más**: el instalador ya trae todo lo que la app necesita. Solo necesitas:
-
 - **Windows 10 u 11 de 64 bits.**
 - **Microsoft Edge WebView2 Runtime**, que viene incluido en Windows 11 y en Windows 10 actualizado. Si la app no abre, descárgalo gratis de [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) (opción "Evergreen Bootstrapper").
 - **Conexión a internet** para el track automático, las actualizaciones y el contador.
-- **Tu cuenta de Instagram.** También puedes usar solo el archivo .zip de "Descargar tu información" de Instagram.
+- **Tu cuenta de Instagram.** También puedes usar solo el archivo .zip de "Descargar tu información" de Instagram: con el zip no hace falta poner ninguna contraseña dentro de la app.
 
 ## Descargar
 
