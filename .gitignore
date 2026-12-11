@@ -17,3 +17,8 @@ ESTILO_VIDEO.md
 Abrir IG Tracker.bat
 *.lnk
 ESTADO_DEL_PROYECTO.md
+
+# Contador online: dependencias y datos locales de prueba
+contador/node_modules/
+contador/.wrangler/
+contador/.dev.vars

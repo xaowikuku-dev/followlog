@@ -1,0 +1,17 @@
+name = "ig-tracker-contador"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+TZ_OFFSET_HOURS = "-5"   # dia de Peru
+MAX_PER_IP = "5"         # personas nuevas por IP y dia
+KEEP_DAYS = "7"          # se borra lo de hace mas de 7 dias
+# IP_SALT va como secreto: npx wrangler secret put IP_SALT
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ig-tracker-contador"
+database_id = "PENDIENTE"   # se rellena al crear la base de datos
+
+[triggers]
+crons = ["17 6 * * *"]       # limpieza diaria

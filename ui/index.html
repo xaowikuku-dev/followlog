@@ -1181,7 +1181,7 @@ document.addEventListener('keydown', e=>{
 document.addEventListener('fullscreenchange', ()=>{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); });
 
 /* ---------- ajustes ---------- */
-const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true};
+const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true, onlineCounter: true};
 var ui = {...UI_DEF, ...(()=>{ try { return JSON.parse(localStorage.getItem('igt-ui') || '{}'); } catch(e){ return {}; } })()};
 /* ventana adaptada a la pantalla: si 1311 x 784 no cabe, se encoge ventana y contenido en la misma proporcion */
 const PREVIEW_FIT = parseFloat(new URLSearchParams(location.search).get('fit')) || null;   // solo para previsualizar
@@ -1245,6 +1245,8 @@ function renderSettings(){
       <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
     <div class="row"><div class="lbl"><b>Preguntar antes de abrir un perfil</b><small>Evita abrir el navegador sin querer</small></div>
       <button class="switch${ui.confirmOpen!==false?' on':''}" data-toggle="confirmOpen" aria-label="Preguntar antes de abrir un perfil"></button></div>
+    <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tu apertura a "Personas que abrieron la App hoy". Solo envía un número al azar, nada de tu cuenta</small></div>
+      <button class="switch${ui.onlineCounter!==false?' on':''}" data-toggle="onlineCounter" aria-label="Contador online"></button></div>
 
     <h5>Información</h5>
     <div class="row"><div class="lbl"><b>Versión ${esc(state.version || '')}</b><small>${state.updatesConfigured ? 'Busca actualizaciones al abrir' : 'Actualizaciones automáticas: aún no activadas'}</small></div>
@@ -1264,7 +1266,7 @@ function renderSettings(){
   spanel.querySelector('.x').onclick = closeSettings;
   spanel.onclick = e=>{
     const o = e.target.closest('[data-k]'); if(o){ setUi(o.dataset.k, o.dataset.v); return; }
-    const t = e.target.closest('[data-toggle]'); if(t){ setUi(t.dataset.toggle, ui[t.dataset.toggle] === false); return; }
+    const t = e.target.closest('[data-toggle]'); if(t){ const k = t.dataset.toggle; setUi(k, ui[k] === false).then(()=>{ if(k === 'onlineCounter') updateLive(); }); return; }
     const a = e.target.closest('[data-act]'); if(!a) return;
     if(a.dataset.act === 'update'){ closeSettings(); setTimeout(()=>updateFlow(false), 250); }
     if(a.dataset.act === 'tutorial'){ closeSettings(); setTimeout(()=>window.IGTutorial && IGTutorial.start(), 300); }
@@ -1304,6 +1306,7 @@ async function updateLive(){
     $('#live').hidden = false;
   } catch(e) {}
 }
+setInterval(()=>{ if(!document.hidden) updateLive(); }, 10 * 60 * 1000);   // se refresca cada 10 min
 movePill();
 </script>
 </body>

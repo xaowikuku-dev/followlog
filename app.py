@@ -39,7 +39,9 @@ UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
 APP_VERSION = "1.0.0"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
-COUNTER_URL = None  # contador online de "personas que abrieron la app hoy"; hasta tenerlo, se cuentan las aperturas de este PC
+# contador online de "personas que abrieron la app hoy" (Cloudflare Worker, carpeta contador/).
+# Sin URL (o si el usuario lo desactiva en Ajustes) se cuentan solo las aperturas de este PC.
+COUNTER_URL = os.environ.get("IGTRACKER_COUNTER") or None
 WINDOW_SIZE = (1311, 784)   # tamaño fijo de la ventana principal (px a escala 100 % de Windows)
 COOLDOWN_DAYS = 3
 # ritmo de las peticiones: pausado y variable, como alguien que baja por la lista sin prisa
@@ -558,6 +560,34 @@ def opens_today():
     return opens.get("count", 0) if opens.get("date") == datetime.now().strftime("%Y-%m-%d") else 0
 
 
+def counter_enabled():
+    """El contador online esta activo salvo que el usuario lo apague en Ajustes."""
+    return bool(COUNTER_URL) and (load_config().get("ui") or {}).get("onlineCounter") is not False
+
+
+def anon_id():
+    """Numero al azar que identifica esta instalacion en el contador (nada de la cuenta ni del PC)."""
+    cfg = load_config()
+    if not cfg.get("anonId"):
+        cfg["anonId"] = str(uuid.uuid4())
+        save_config(anonId=cfg["anonId"])
+    return cfg["anonId"]
+
+
+def counter_call(path, body=None):
+    """Llama al contador online. Devuelve el numero de personas de hoy, o None si falla (sin internet...)."""
+    try:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(COUNTER_URL.rstrip("/") + path, data=data, method="POST" if data else "GET",
+                                     headers={"Content-Type": "application/json", "User-Agent": f"IGTracker/{APP_VERSION}"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            n = json.loads(r.read().decode()).get("count")
+        return int(n) if isinstance(n, int) and n >= 0 else None
+    except Exception as e:  # noqa: BLE001 - el contador nunca debe molestar
+        log(f"Contador online no disponible: {e}")
+        return None
+
+
 def import_result(fname):
     state = build_state()
     last = state["diffs"][0] if state["diffs"] and state["diffs"][0]["file"] == fname else None
@@ -950,7 +980,8 @@ class Api:
     # ---- ajustes de la interfaz (tamaño, tema, animaciones...)
     def set_ui(self, ui):
         allowed = {"scale": {"0.9", "1", "1.12", "1.25"}, "theme": {"gray", "oled", "slate", "warm"},
-                   "motion": {"full", "reduced"}, "confirmOpen": {True, False}}
+                   "motion": {"full", "reduced"}, "confirmOpen": {True, False},
+                   "onlineCounter": {True, False}}
         cur = load_config().get("ui") or {}
         for k, ok in allowed.items():
             if k in (ui or {}) and ui[k] in ok:
@@ -978,8 +1009,19 @@ class Api:
 
     # ---- indicador de aperturas de hoy
     def get_live_count(self):
-        """Con COUNTER_URL seria el numero de personas (online). Por ahora, aperturas de hoy en este PC."""
-        return {"online": bool(COUNTER_URL), "count": opens_today()}
+        """Personas que abrieron la app hoy (online) o, sin contador, aperturas de hoy en este PC.
+        La primera vez en cada sesion avisa "+1" (solo un id anonimo y la version); despues solo consulta."""
+        if counter_enabled():
+            today = datetime.now().strftime("%Y-%m-%d")
+            if getattr(self, "_pinged", None) != today:
+                n = counter_call("/ping", {"id": anon_id(), "v": APP_VERSION})
+                if n is not None:
+                    self._pinged = today
+            else:
+                n = counter_call("/count")
+            if n is not None:
+                return {"online": True, "count": n}
+        return {"online": False, "count": opens_today(), "available": bool(COUNTER_URL)}
 
     # ---- actualizaciones
     def check_update(self):
