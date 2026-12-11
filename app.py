@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
 # contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
 # Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
@@ -1066,12 +1066,34 @@ class Api:
                       if a.get("name", "").lower().endswith(".exe") and "setup" in a.get("name", "").lower()), None)
         if not asset or _ver(latest) <= _ver(APP_VERSION):
             return res
-        notes = [ln.strip()[2:].strip() for ln in (rel.get("body") or "").splitlines() if ln.strip().startswith(("- ", "* "))]
+        notes = release_notes(rel)
         res["latest"] = {"version": latest, "notes": notes[:8] or ["Mejoras y correcciones"],
                          "sizeMB": round(asset.get("size", 0) / 1e6, 1), "url": asset.get("browser_download_url"),
                          "size": asset.get("size", 0), "digest": asset.get("digest") or ""}
         self._update = res["latest"]
         return res
+
+    def get_release_history(self):
+        """Versiones publicadas (la mas nueva primero), para el historial de "Estas al dia": version, fecha y notas."""
+        if not UPDATE_REPO:
+            return {"ok": False, "releases": []}
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=30",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "IGTracker"})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                rels = json.load(r)
+        except Exception as e:  # noqa: BLE001
+            log(f"No se pudo leer el historial de versiones: {e}")
+            return {"ok": False, "releases": []}
+        out = []
+        for rel in rels:
+            if rel.get("draft") or rel.get("prerelease"):
+                continue
+            out.append({"version": str(rel.get("tag_name", "")).lstrip("vV"),
+                        "date": rel.get("published_at") or rel.get("created_at") or "",
+                        "notes": release_notes(rel)})
+        out.sort(key=lambda x: _ver(x["version"]), reverse=True)
+        return {"ok": True, "releases": out, "current": APP_VERSION}
 
     def start_update(self):
         """Descarga el instalador de la ultima version, lo comprueba y lo ejecuta en silencio.
@@ -1339,6 +1361,12 @@ def finish_pending_removal():
         release_app_mutex()
         subprocess.Popen([uninstaller_path(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
                          close_fds=True, creationflags=0x00000008)
+
+
+def release_notes(rel):
+    """Lineas "- ..." del texto de una release de GitHub: son las novedades que se muestran en la app."""
+    notes = [ln.strip()[2:].strip() for ln in (rel.get("body") or "").splitlines() if ln.strip().startswith(("- ", "* "))]
+    return notes[:8] or ["Mejoras y correcciones"]
 
 
 def _ver(v):
