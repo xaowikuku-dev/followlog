@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
 # contador online de "Trackeos totales en la App" (Cloudflare Worker, carpeta contador/).
 # Sin URL (o si el usuario lo desactiva en Ajustes) se muestran solo los tracks de este PC.
@@ -1119,9 +1119,11 @@ class Api:
             log(f"Actualización v{info['version']} descargada y comprobada; instalando…")
             self._update_event("installing", {})
             time.sleep(1.2)
+            release_app_mutex()   # el instalador espera a que la app suelte este aviso de "estoy abierta"
             subprocess.Popen([dest, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
                              close_fds=True, creationflags=0x00000008)   # DETACHED_PROCESS
             time.sleep(0.8)
+            threading.Timer(4.0, lambda: os._exit(0)).start()   # por si el visor tarda en cerrarse
             if self._window:
                 self._window.destroy()
         except Exception as e:  # noqa: BLE001
@@ -1244,6 +1246,15 @@ def bind(window, api):
     window.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
 
 
+def release_app_mutex():
+    """Suelta el aviso "IG Tracker esta abierto" que mira el instalador, justo antes de actualizar o desinstalar."""
+    h = getattr(main, "_app_mutex", None)
+    if h and os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.CloseHandle(h)
+        main._app_mutex = None
+
+
 def already_running():
     """True si ya hay otra copia de IG Tracker abierta (comparten la carpeta de sesion)."""
     if os.name != "nt":
@@ -1325,6 +1336,7 @@ def finish_pending_removal():
         shutil.rmtree(DATA_DIR, ignore_errors=True)   # "todo": no queda ni la carpeta
     if uninstall and uninstaller_path():
         import subprocess
+        release_app_mutex()
         subprocess.Popen([uninstaller_path(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
                          close_fds=True, creationflags=0x00000008)
 

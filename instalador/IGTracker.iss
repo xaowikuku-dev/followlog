@@ -33,8 +33,9 @@ Compression=lzma2/ultra
 SolidCompression=yes
 OutputDir={#Root}\build\instalador
 OutputBaseFilename=IGTracker-Setup-{#AppVersion}
-; si la app esta abierta, la cierra antes de instalar o actualizar
-AppMutex=IGTrackerAppMutex
+; si la app esta abierta: en silencio (actualizacion/desinstalacion desde la app) espera a que se cierre;
+; con ventanas, pide cerrarla. Se hace en [Code] y no con AppMutex, porque AppMutex en modo silencioso
+; cancela la instalacion si la app aun no ha terminado de cerrarse (fallo de la v1.0.0).
 CloseApplications=yes
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
@@ -62,3 +63,47 @@ Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+
+[Code]
+const
+  AppMutexName = 'IGTrackerAppMutex';
+
+function WaitForAppClosed(Seconds: Integer): Boolean;
+var
+  i: Integer;
+begin
+  i := 0;
+  while CheckForMutexes(AppMutexName) and (i < Seconds * 4) do
+  begin
+    Sleep(250);
+    i := i + 1;
+  end;
+  Result := not CheckForMutexes(AppMutexName);
+end;
+
+function AskToCloseApp(): Boolean;
+begin
+  Result := True;
+  while CheckForMutexes(AppMutexName) do
+    if MsgBox('IG Tracker está abierto. Ciérralo y pulsa Aceptar para continuar.', mbInformation, MB_OKCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  if WizardSilent() then
+    Result := WaitForAppClosed(60)
+  else
+    Result := AskToCloseApp();
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  if UninstallSilent() then
+    Result := WaitForAppClosed(60)
+  else
+    Result := AskToCloseApp();
+end;
