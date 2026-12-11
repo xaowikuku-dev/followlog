@@ -262,8 +262,9 @@
   @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(240,160,48,0)}100%{box-shadow:0 0 0 0 rgba(240,160,48,0)}}
   .app.restarting{transition:opacity .45s, filter .45s;opacity:0;filter:blur(4px)}
   /* indicador de aperturas de hoy, con luz verde parpadeante */
-  .live{display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;color:var(--mut);animation:pop .5s}
+  .live{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:5px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;color:var(--mut);animation:pop .5s}
   .live b{color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums}
+  #liveText{transition:opacity .35s, transform .35s} #liveText.swap{opacity:0;transform:translateY(4px)}
   .ldot{width:8px;height:8px;border-radius:50%;background:#3ddc84;box-shadow:0 0 0 0 rgba(61,220,132,.6);animation:liveBlink 1.6s ease-in-out infinite}
   @keyframes liveBlink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(61,220,132,.55)}50%{opacity:.35;box-shadow:0 0 0 5px rgba(61,220,132,0)}}
   /* ---------- apoyar ---------- */
@@ -1572,7 +1573,7 @@ function renderSettings(){
       <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
     <div class="row"><div class="lbl"><b>Preguntar antes de abrir un perfil</b><small>Evita abrir el navegador sin querer</small></div>
       <button class="switch${ui.confirmOpen!==false?' on':''}" data-toggle="confirmOpen" aria-label="Preguntar antes de abrir un perfil"></button></div>
-    <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tus tracks a "Trackeos totales en la App". Solo envía un número al azar, nada de tu cuenta</small></div>
+    <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tus tracks a "Trackeos usados" y "Cuentas trackeadas". Solo envía números, nada de tu cuenta</small></div>
       <button class="switch${ui.onlineCounter!==false?' on':''}" data-toggle="onlineCounter" aria-label="Contador online"></button></div>
 
     <h5>Información</h5>
@@ -1624,15 +1625,27 @@ window.addEventListener('pywebviewready', async ()=>{
 });
 
 /* indicador junto al logo: trackeos totales de la app (contador online) o tracks de este PC (sin el) */
+/* con contador online alterna cada 6 s entre "Trackeos usados" y "Cuentas trackeadas" (solo numeros) */
+let liveItems = [], liveIdx = 0;
+function showLive(i){
+  const it = liveItems[i % liveItems.length]; if(!it) return;
+  const el = $('#liveText');
+  el.classList.add('swap');
+  setTimeout(()=>{ el.innerHTML = `${it[0]} <b>${num(it[1])}</b>`; $('#live').title = it[2]; el.classList.remove('swap'); }, liveItems.length > 1 ? 350 : 0);
+}
 async function updateLive(){
   try {
     const r = await pywebview.api.get_live_count();
     if(!r) return;
-    $('#liveText').innerHTML = r.online ? `Trackeos totales en la App <b>${num(r.count)}</b>` : `Trackeos en este PC <b>${num(r.count)}</b>`;
-    $('#live').title = r.online ? 'Tracks hechos con FollowLog por todas las personas que la usan' : 'Tracks guardados en este PC';
+    liveItems = r.online
+      ? [['Trackeos usados', r.count, 'Tracks hechos con FollowLog por todas las personas que la usan'],
+         ['Cuentas trackeadas', r.people || 0, 'Suma de las cuentas leídas en todos los tracks de FollowLog (solo el número, sin nombres)']]
+      : [['Trackeos en este PC', r.count, 'Tracks guardados en este PC']];
+    showLive(liveIdx);
     $('#live').hidden = false;
   } catch(e) {}
 }
+setInterval(()=>{ if(liveItems.length > 1 && !document.hidden){ liveIdx++; showLive(liveIdx); } }, 6000);
 setInterval(()=>{ if(!document.hidden) updateLive(); }, 10 * 60 * 1000);   // se refresca cada 10 min
 movePill();
 </script>

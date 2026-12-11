@@ -24,7 +24,7 @@ Descarga el instalador `FollowLog-Setup-x.y.z.exe` desde la página de **[Releas
 
 - Inicias sesión en Instagram tú mismo, dentro de la app. La app nunca ve tu contraseña.
 - Todos tus datos (tracks, fotos, sesión) se guardan solo en tu PC, en `%USERPROFILE%\IG Tracker`. Nada de tu cuenta se envía a ningún servidor.
-- Conexiones extra: la consulta de actualizaciones a GitHub y el contador **"Trackeos totales en la App"**. Al terminar un track, la app envía solo "+1" con un número al azar de la instalación y la versión (nada de tu cuenta). Se puede apagar en **Ajustes → Contador online**. El código del contador está en [`contador/`](contador).
+- Conexiones extra: la consulta de actualizaciones a GitHub y los contadores **"Trackeos usados"** y **"Cuentas trackeadas"**. Al terminar un track, la app envía solo "+1", cuántas cuentas leyó, un número al azar de la instalación y la versión (nada de tu cuenta ni nombres). Se puede apagar en **Ajustes → Contador online**. El código del contador está en [`contador/`](contador).
 
 ## Aviso
 

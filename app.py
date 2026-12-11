@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 UPDATE_REPO = "xaowikuku-dev/ig-tracker"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
@@ -814,14 +814,16 @@ def anon_id():
 
 
 def counter_call(path, body=None):
-    """Llama al contador online. Devuelve el total de tracks de la app, o None si falla (sin internet...)."""
+    """Llama al contador online. Devuelve {"total", "people"} o None si falla (sin internet...)."""
     try:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(COUNTER_URL.rstrip("/") + path, data=data, method="POST" if data else "GET",
-                                     headers={"Content-Type": "application/json", "User-Agent": f"IGTracker/{APP_VERSION}"})
+                                     headers={"Content-Type": "application/json", "User-Agent": f"FollowLog/{APP_VERSION}"})
         with urllib.request.urlopen(req, timeout=6) as r:
-            n = json.loads(r.read().decode()).get("total")
-        return int(n) if isinstance(n, int) and n >= 0 else None
+            res = json.loads(r.read().decode())
+        if not isinstance(res.get("total"), int):
+            return None
+        return {k: max(0, int(res.get(k) or 0)) for k in ("total", "people")}
     except Exception as e:  # noqa: BLE001 - el contador nunca debe molestar
         log(f"Contador online no disponible: {e}")
         return None
@@ -833,21 +835,26 @@ _counter_lock = threading.Lock()
 def counter_flush():
     """Envia al contador los tracks pendientes (si no habia internet, se guardan y se envian la proxima vez)."""
     with _counter_lock:
-        pending = int(load_config().get("pendingTracks") or 0)
+        cfg = load_config()
+        pending = int(cfg.get("pendingTracks") or 0)
         if pending <= 0 or not counter_enabled():
             return None
-        n = counter_call("/track", {"id": anon_id(), "v": APP_VERSION, "n": pending})
-        if n is not None:
-            save_config(pendingTracks=0)
-        return n
+        res = counter_call("/track", {"id": anon_id(), "v": APP_VERSION, "n": pending,
+                                      "people": int(cfg.get("pendingPeople") or 0)})
+        if res is not None:
+            save_config(pendingTracks=0, pendingPeople=0)
+        return res
 
 
-def counter_add_track():
-    """Suma un track hecho en este PC al contador online, en segundo plano. Apagado en Ajustes: no envia nada."""
+def counter_add_track(people=0):
+    """Suma un track hecho en este PC (y cuantas personas leyo) al contador online, en segundo plano.
+    Apagado en Ajustes: no envia nada."""
     if not counter_enabled():
         return
     with _counter_lock:
-        save_config(pendingTracks=min(3, int(load_config().get("pendingTracks") or 0) + 1))
+        cfg = load_config()
+        save_config(pendingTracks=min(3, int(cfg.get("pendingTracks") or 0) + 1),
+                    pendingPeople=int(cfg.get("pendingPeople") or 0) + max(0, int(people or 0)))
     threading.Thread(target=counter_flush, daemon=True).start()
 
 
@@ -1350,7 +1357,7 @@ class Api:
                 result.update(followingOnly=False, targetOnly=False, partialOnly=True, state=build_state())
             log(f"Track OK (modo {mode})")
             if mode == "all":
-                counter_add_track()
+                counter_add_track(getattr(self._ig, "_read_count", 0))
         except TrackError as e:
             result = {"ok": False, "error": str(e)}
             log(f"ERROR: {e}")
@@ -1443,7 +1450,7 @@ class Api:
             if following:
                 save_snapshot(_fill(following, known_g), origin, "following", now)
             log(f"Zip importado como track ({origin}): {len(followers)} seguidores, {len(following)} seguidos")
-            counter_add_track()
+            counter_add_track(len(followers) + len(following))
             close_info = apply_close_friends(close) if close is not None else None
             result = import_result(fname)
             result["close"] = close_info
@@ -1499,11 +1506,9 @@ class Api:
         """Trackeos totales en la App (online) o, sin contador, tracks guardados en este PC.
         Antes de consultar, envia los tracks que quedaron pendientes por falta de internet."""
         if counter_enabled():
-            n = counter_flush()
-            if n is None:
-                n = counter_call("/count")
-            if n is not None:
-                return {"online": True, "count": n}
+            res = counter_flush() or counter_call("/count")
+            if res is not None:
+                return {"online": True, "count": res["total"], "people": res["people"]}
         return {"online": False, "count": len(list_snapshots("followers")), "available": bool(COUNTER_URL)}
 
     # ---- actualizaciones
