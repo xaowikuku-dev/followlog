@@ -345,6 +345,36 @@
   /* ---------- cambios ---------- */
   .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   .cols.two{grid-template-columns:repeat(2,1fr)}
+  /* ---- Seguimiento: trackear a una persona ---- */
+  .ttip{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;margin-bottom:12px;border-color:color-mix(in srgb, var(--info) 45%, var(--line));
+    background:color-mix(in srgb, var(--info) 8%, var(--panel));font-size:13.5px;line-height:1.5;animation:pop .4s}
+  .ttip .i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb, var(--info) 22%, var(--panel));color:var(--info);font-weight:700;font-size:13px}
+  .ttip b{color:var(--txt)}
+  .tsetup{padding:18px 22px;animation:pop .45s}
+  .tsetup .trow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .tsetup .tat{flex:1;min-width:220px;position:relative}
+  .tsetup .tat span{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mut);font-weight:700}
+  .tsetup .tat input{width:100%;padding:11px 14px 11px 32px;border-radius:11px;border:1px solid var(--line2);background:var(--panel2);color:var(--txt);font-size:14px;outline:none}
+  .tsetup .tat input:focus{border-color:var(--main)}
+  .tsetup .tnote{display:block;color:var(--mut);font-size:12.5px;margin-top:8px}
+  .tsetup .tself{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .tsetup .tself .lbl{flex:1} .tsetup .tself b{display:block;font-size:13.5px} .tsetup .tself small{color:var(--mut);font-size:12px}
+  .tsetup .tgo{display:flex;align-items:center;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .tsetup .tgo p{flex:1;color:var(--mut);font-size:13px} .tsetup .tgo p b{color:var(--txt)}
+  .tprof{display:flex;align-items:center;gap:18px;padding:18px 22px;margin-top:12px;animation:pop .45s}
+  .tprof .pav{width:72px;height:72px;border-radius:50%;overflow:hidden;flex:none;background:var(--panel2);border:1px solid var(--line2);display:grid;place-items:center;font-size:26px;font-weight:700;text-transform:uppercase}
+  .tprof .pav img{width:100%;height:100%;object-fit:cover}
+  .tprof .pn{flex:1;min-width:0} .tprof .pn b{display:flex;align-items:center;gap:6px;font-size:17px} .tprof .pn span{color:var(--mut);font-size:13px}
+  .tprof .pn .vf{width:17px;height:17px}
+  .tprof .pill2{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:var(--panel2);color:var(--mut)}
+  .tprof .pill2.priv{background:color-mix(in srgb, var(--bad) 16%, var(--panel));color:var(--bad)}
+  .tprof .nums{display:flex;gap:26px;text-align:center} .tprof .nums div{font-size:20px;font-weight:700} .tprof .nums small{display:block;color:var(--mut);font-size:11.5px;font-weight:500}
+  .tpics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .tpic{padding:12px;text-align:center;animation:pop .4s backwards}
+  .tpic img,.tpic .ph{width:100%;aspect-ratio:1;border-radius:50%;object-fit:cover;background:var(--panel2);display:grid;place-items:center;color:var(--mut)}
+  .tpic b{display:block;margin-top:10px;font-size:13px} .tpic small{color:var(--mut);font-size:12px}
+  .tpic.now{border-color:color-mix(in srgb, var(--ok) 55%, var(--line))}
+  .tlog{margin-top:14px} .tlog .card{display:flex;gap:12px;padding:10px 14px;margin-top:6px;font-size:13px} .tlog .card .d{color:var(--mut);min-width:150px}
   .col{display:flex;flex-direction:column;max-height:440px;overflow:hidden;animation:pop .4s backwards}
   .col:nth-child(2){animation-delay:.06s}.col:nth-child(3){animation-delay:.12s}
   .col h3{display:flex;align-items:center;gap:9px;padding:13px 16px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
@@ -386,6 +416,7 @@
       <button data-tab="followers">Seguidores</button>
       <button data-tab="relations">Relaciones</button>
       <button data-tab="changes">Cambios<span class="badge" id="chBadge" hidden></span></button>
+      <button data-tab="target">Seguimiento</button>
     </nav>
     <button class="support" id="supportBtn" title="Apoyar FollowLog"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg>Apoyar</button>
     <button class="gear" id="gearBtn" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -508,6 +539,25 @@
       <div id="chFollowing"></div>
       <h4>Historial</h4>
       <div class="hist" id="hist"></div>
+    </section>
+
+    <!-- ================= SEGUIMIENTO: trackear a una persona ================= -->
+    <section id="target">
+      <h2>Seguimiento</h2>
+      <p class="sub">Trackea a una persona con su @: sus seguidores, a quién sigue y si cambia de foto. Necesita tu sesión de Instagram (con el .zip no se puede).</p>
+      <div class="card ttip"><span class="i">i</span><div><b>Recomendable:</b> carga tus datos por <b>.zip</b> y usa el trackeo con sesión solo para la otra persona. Así el track tarda menos y hace menos peticiones a Instagram.</div></div>
+      <div class="card tsetup">
+        <div class="trow">
+          <label class="tat"><span>@</span><input id="tIn" placeholder="usuario de la persona" autocomplete="off" spellcheck="false"></label>
+          <button class="btn" id="tSave">Elegir</button>
+          <button class="link" id="tClear" hidden>Quitar</button>
+        </div>
+        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Se trackea junto con tu Track, una vez cada 3 días. Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
+        <div class="tself"><div class="lbl"><b>Incluir mis seguidores y seguidos en el track</b><small>Apágalo si cargas tus datos por .zip</small></div>
+          <button class="switch" id="tSelf" aria-label="Incluir mis seguidores y seguidos"></button></div>
+        <div class="tgo"><p id="tEta"></p><button class="btn" id="tTrack">Track</button></div>
+      </div>
+      <div id="tBody"></div>
     </section>
   </main>
 </div>
@@ -697,6 +747,7 @@ function go(tab){
   if(tab==='followers') renderFollowers();
   if(tab==='relations') renderRelations();
   if(tab==='changes'){ renderChanges(); $('#chBadge').hidden = true; }
+  if(tab==='target') renderTarget();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 window.addEventListener('resize', ()=>{ movePill(); renderChart(false); });
@@ -879,8 +930,10 @@ function etaText(e){
 }
 function etaNote(e){
   if(!e) return '';
-  return `Con ${num(e.f)} seguidores y ${num(e.g)} seguidos tardará ${etaText(e)}.` +
-         (e.hi > 3600 ? ' Para cuentas grandes es más rápido el .zip de Instagram.' : '');
+  const own = e.f || e.g ? `${num(e.f)} seguidores y ${num(e.g)} seguidos` : '';
+  const x = e.xu ? (e.xf || e.xg ? `${num(e.xf)} seguidores y ${num(e.xg)} seguidos de @${esc(e.xu)}` : `el perfil de @${esc(e.xu)}`) : '';
+  const what = own && x ? `tus ${own} + ${x}` : own || x;
+  return `Con ${what} tardará ${etaText(e)}.` + (e.hi > 3600 ? ' Para cuentas grandes es más rápido el .zip de Instagram.' : '');
 }
 let trackEta = null;   // estimacion del track en marcha (llega al iniciar sesion, con los numeros reales)
 function renderHero(){
@@ -900,12 +953,14 @@ function renderHero(){
       $('#hTitle').textContent = 'Track en cooldown';
       $('#hSub').textContent = `Para no llamar la atención de Instagram, el track automático se puede usar una vez cada ${days} días. ${who}`;
       $('#hBar').style.width = (100 - left/(days*864e5)*100).toFixed(1)+'%';
+      renderTargetSetup();
       return;
     }
   }
   btn.disabled = false; btn.textContent = 'Track';
   $('#hTitle').textContent = state.history.length ? 'Track disponible' : 'Haz tu primer track';
-  $('#hSub').textContent = state.trackEstimate ? `${who} ${etaNote(state.trackEstimate)}` : who;
+  $('#hSub').innerHTML = esc(who) + (state.trackEstimate ? ' ' + etaNote(state.trackEstimate) : '');
+  renderTargetSetup();
 }
 setInterval(renderHero, 30000);
 
@@ -916,6 +971,7 @@ function startRunning(){
   $('#trackBtn').disabled = true; $('#trackBtn').textContent = 'Trabajando…';
   $('#hBar').style.width = '3%';
   $('#result').classList.remove('show');
+  renderTargetSetup();
 }
 $('#trackBtn').onclick = async ()=>{
   const r = await pywebview.api.track_auto();
@@ -937,6 +993,11 @@ window.onTrackEvent = (kind, p)=>{
   if(kind==='eta'){ trackEta = p; $('#hSub').textContent = slow(); }
   if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : slow());
   if(kind==='pause') setStatus(p.text);
+  if(kind==='progress' && p.label && /@/.test(p.label)){
+    setStatus(`Leyendo ${p.label}… ${num(p.done)}${p.more ? '' : ' ✓'}`);
+    if(p.total) $('#hBar').style.width = Math.min(95, 10 + 80*p.done/Math.max(1,p.total)).toFixed(1)+'%';
+    return;
+  }
   if(kind==='progress'){
     const isF = p.kind === 'followers';
     const ref = Math.max(isF ? state.current.length : (state.relations?.following || 300), p.done + (p.more ? 50 : 0), 1);
@@ -949,7 +1010,10 @@ window.onTrackEvent = (kind, p)=>{
     $('#hBar').style.width = (85 + 15*p.done/Math.max(1,p.total)).toFixed(1)+'%';
   }
   if(kind==='done'){
-    running = false; trackEta = null;
+    running = false; trackEta = null; targetData = null; renderTargetSetup();
+    if(p.ok && p.targetOnly){ $('#hBar').style.width = '100%'; applyState(p.state);
+      toast(`Seguimiento de @${p.target ? p.target.u : ''} guardado`); go('target'); return; }
+    if(p.ok && p.target) setTimeout(()=>toast(`También se guardó el seguimiento de @${p.target.u}`), 2600);
     if(!p.ok){ toast(p.error, true, true); renderHero(); if($('#relations.on')) renderRelations(); return; }
     $('#hBar').style.width = '100%';
     if(p.followingOnly){ applyState(p.state); toast('Lista de seguidos guardada'); return; }
@@ -1172,6 +1236,125 @@ $('#hist').onclick = e=>{
   setTimeout(async()=>{ applyState(await pywebview.api.delete_snapshot(b.dataset.file)); toast('Track movido a la papelera'); }, 280);
 };
 $('#folderBtn').onclick = ()=>pywebview.api.open_data_folder();
+
+/* ---------- seguimiento: trackear a una persona ---------- */
+let targetData = null, tKind = 'followers';
+function renderTargetSetup(){
+  const t = state.target, inp = $('#tIn');
+  if(document.activeElement !== inp) inp.value = t ? t.u : '';
+  $('#tSave').textContent = t ? 'Cambiar' : 'Elegir';
+  $('#tClear').hidden = !t;
+  $('#tSelf').classList.toggle('on', state.trackSelf !== false);
+  const tb = $('#tTrack'), mb = $('#trackBtn');
+  tb.disabled = running || mb.disabled; tb.textContent = running ? 'Trabajando…' : mb.textContent;
+  const est = state.trackEstimate;
+  $('#tEta').innerHTML = !t && state.trackSelf === false ? 'Elige a una persona o activa tus listas para poder hacer track.'
+    : t && !t.profile ? `El primer track de <b>@${esc(t.u)}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.`
+    : est ? etaNote(est) : 'Elige a una persona para trackearla en tu próximo track.';
+}
+$('#tSave').onclick = async ()=>{
+  const r = await pywebview.api.set_target($('#tIn').value);
+  if(!r.ok){ toast(r.error, true); return; }
+  targetData = null; applyState(r.state); toast(`Seguirás a @${r.state.target.u} en tu próximo track`); renderTarget();
+};
+$('#tIn').onkeydown = e=>{ if(e.key === 'Enter') $('#tSave').click(); };
+$('#tClear').onclick = async ()=>{
+  if(!confirm('¿Dejar de trackear a esta persona? Lo guardado hasta ahora no se borra.')) return;
+  const r = await pywebview.api.clear_target(); if(!r.ok){ toast(r.error, true); return; }
+  targetData = null; applyState(r.state); renderTarget();
+};
+$('#tSelf').onclick = async ()=>{ const r = await pywebview.api.set_track_self(state.trackSelf === false); applyState(r.state); };
+$('#tTrack').onclick = ()=> $('#trackBtn').click();
+
+function tSegHtml(d){
+  const n = k => d[k] ? `<em>${num(d[k].length)}</em>` : '';
+  return `<div class="seg" id="tSeg"><div class="spill" id="tSegPill"></div>
+    ${[['followers','Seguidores'],['following','Seguidos'],['changes','Cambios'],['pics','Fotos de perfil']].map(([k,t])=>
+      `<button data-k="${k}" class="${tKind===k?'on':''}">${t}${k==='followers'||k==='following' ? n(k) : ''}</button>`).join('')}</div>`;
+}
+function moveTSegPill(squish=false){
+  const b = $('#tSeg button.on'), p = $('#tSegPill'); if(!b || !p) return;
+  p.style.left = b.offsetLeft + 'px'; p.style.width = b.offsetWidth + 'px';
+  if(squish){ p.classList.remove('squish'); void p.offsetWidth; p.classList.add('squish'); }
+}
+async function renderTarget(){
+  renderTargetSetup();
+  const t = state.target, body = $('#tBody');
+  if(!t){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">🔎</div>Escribe el @ de una persona para empezar a trackearla.</div>`; return; }
+  if(!t.profile){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">⏳</div>Se trackeará a <b style="color:var(--txt)">@${esc(t.u)}</b> en tu próximo track.</div>`; return; }
+  if(!targetData){
+    body.innerHTML = '<div class="card empty" style="margin-top:12px">Cargando…</div>';
+    try { targetData = await pywebview.api.get_target(); } catch(e) { targetData = null; }
+    if(!targetData){ body.innerHTML = '<div class="card empty" style="margin-top:12px">No se pudo cargar.</div>'; return; }
+    Object.assign(state.photos, targetData.photos || {});
+  }
+  const d = targetData, pr = d.profile, pic = pr.pic && d.pics[pr.pic];
+  const read = pr.read !== false;
+  body.innerHTML = `<div class="card tprof">
+      <div class="pav">${pic ? `<img src="${pic}" alt="">` : esc((pr.u||'?')[0])}</div>
+      <div class="pn"><b>${esc(pr.name || '@'+pr.u)}${pr.verified ? VERIF : ''}</b><span>@${esc(pr.u)} · último track ${fmtFecha(d.lastFecha)}</span><br>
+        <span class="pill2${pr.private ? ' priv' : ''}">${pr.private ? (read ? 'Privada · la sigues' : 'Privada · solo foto y números') : 'Pública'}</span></div>
+      <div class="nums"><div>${num(pr.followers || 0)}<small>Seguidores</small></div><div>${num(pr.following || 0)}<small>Seguidos</small></div><div>${num(d.history.length)}<small>Tracks</small></div></div>
+    </div>
+    ${tSegHtml(d)}
+    <div id="tPane"></div>`;
+  $('#tSeg').onclick = e=>{ const b = e.target.closest('button'); if(!b || b.dataset.k === tKind) return; tKind = b.dataset.k;
+    document.querySelectorAll('#tSeg button').forEach(x=>x.classList.toggle('on', x===b)); moveTSegPill(true); renderTPane(); };
+  requestAnimationFrame(()=>moveTSegPill());
+  renderTPane();
+}
+function renderTPane(){
+  const d = targetData, pane = $('#tPane'), pr = d.profile, u = esc(pr.u);
+  const col = (cls, title, items, fn) => `<div class="card col ${cls}"><h3><span class="d"></span>${title}<em>${items.length}</em></h3><div class="list">${
+    items.length ? items.map(fn).join('') : '<p class="none">Nadie</p>'}</div></div>`;
+  if(tKind === 'followers' || tKind === 'following'){
+    const all = d[tKind] || [];
+    if(!all.length){ pane.innerHTML = `<div class="card empty"><div class="e">🔒</div>${pr.read === false ? `El perfil de @${u} es privado y no lo sigues: Instagram no deja ver sus listas.` : 'Sin datos todavía.'}</div>`; return; }
+    pane.innerHTML = `<div class="tools"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="tq" placeholder="Buscar por @ o nombre…"></label><span class="count" id="tCount"></span></div>
+      <p class="rexp">${tKind === 'followers' ? `Personas que siguen a @${u}.` : `Personas a las que sigue @${u}.`}</p>
+      <div class="grid" id="tGrid"></div><div class="sentinel" id="tSentinel"></div>`;
+    const lz = lazyList($('#tGrid'), $('#tSentinel'), $('#target'));
+    const draw = ()=>{
+      const q = $('#tq').value.trim().toLowerCase().replace(/^@/,'');
+      const list = pinnedFirst(all.filter(f=>f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q)));
+      $('#tCount').textContent = `${num(list.length)} de ${num(all.length)}`;
+      lz.set(list, (f,dl)=>userCard(f, '', dl, false), `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`);
+    };
+    let t; $('#tq').oninput = ()=>{ clearTimeout(t); t = setTimeout(draw, 150); };
+    draw(); return;
+  }
+  if(tKind === 'changes'){
+    const fd = d.diffs[0], gd = d.followingDiffs[0];
+    const prof = d.history.map((h,i)=>{ const p = d.history[i-1]; if(!p) return null; const c = [];
+      if(p.u !== h.u) c.push(`cambió de @${esc(p.u)} a @${esc(h.u)}`);
+      if((p.name||'') !== (h.name||'')) c.push(`cambió su nombre a "${esc(h.name)}"`);
+      if(p.pic && h.pic && p.pic !== h.pic) c.push('cambió su foto de perfil');
+      if(p.private !== h.private) c.push(h.private ? 'puso su perfil en privado' : 'puso su perfil en público');
+      return c.length ? `<div class="card"><span class="d">${fmtFecha(h.fecha)}</span><span>${c.join(' · ')}</span></div>` : null; }).filter(Boolean).reverse();
+    pane.innerHTML = (fd || gd ? `<p class="sub">Cambios entre el ${fmtFecha((fd||gd).from)} y el ${fmtFecha((fd||gd).to)}.</p>
+      <div class="cols two">
+        ${fd ? col('ok', `Empezaron a seguir a @${u}`, fd.added, (f,i)=>userCard(f, '', i*22, false)) : ''}
+        ${fd ? col('bad', `Dejaron de seguir a @${u}`, fd.removed, (f,i)=>userCard(f, '', i*22, false)) : ''}
+      </div>
+      ${gd ? `<h4>A quién sigue @${u}</h4><div class="cols two">
+        ${col('ok', `@${u} empezó a seguir a`, gd.added, (f,i)=>userCard(f, '', i*22, false))}
+        ${col('bad', `@${u} dejó de seguir a`, gd.removed, (f,i)=>userCard(f, '', i*22, false))}
+      </div>` : ''}`
+      : `<div class="card empty"><div class="e">📊</div>Con el próximo track verás quién empezó a seguir a @${u}, quién lo dejó y a quién sigue.</div>`)
+      + `<h4>Cambios en su perfil</h4><div class="tlog">${prof.length ? prof.join('') : '<p class="sub">Sin cambios de foto, nombre ni @ por ahora.</p>'}</div>`;
+    return;
+  }
+  // fotos de perfil: una tarjeta por foto distinta, con la fecha en que se vio por primera vez
+  const seen = [];
+  d.history.forEach(h=>{ if(h.pic && !seen.some(x=>x.pic===h.pic)) seen.push({pic: h.pic, fecha: h.fecha}); });
+  const cur = d.profile.pic;
+  pane.innerHTML = seen.length ? `<p class="sub">Cada foto de perfil distinta que tuvo @${u}, desde que la trackeas.</p><div class="tpics">${
+    seen.slice().reverse().map((x,i)=>`<div class="card tpic${x.pic===cur?' now':''}" style="animation-delay:${i*40}ms">${
+      d.pics[x.pic] ? `<img src="${d.pics[x.pic]}" alt="">` : '<div class="ph">sin foto</div>'}<b>${x.pic===cur ? 'Foto actual' : 'Foto anterior'}</b><small>Desde ${fmtFecha(x.fecha)}</small></div>`).join('')}</div>`
+    : `<div class="card empty"><div class="e">🖼</div>Todavía no hay fotos guardadas de @${u}.</div>`;
+}
+window.addEventListener('resize', ()=>moveTSegPill());
 
 /* ---------- importar zip (respaldo) ---------- */
 const drop = $('#drop');
