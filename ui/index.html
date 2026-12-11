@@ -502,9 +502,9 @@
       <details>
         <summary>¿Cómo pido el .zip?</summary>
         <ol>
-          <li>Instagram → <b>Centro de cuentas → Tu información y permisos → Descargar tu información</b>.</li>
-          <li><b>Parte de tu información</b> → solo <b>Seguidores y seguidos</b>.</li>
-          <li>Intervalo <b>Desde el principio</b>, formato <b>JSON</b>.</li>
+          <li>Instagram → <b>Configuración → Cuenta de Meta → Tu información y permisos → Exportar tu información</b>.</li>
+          <li><b>Crear exportación</b> → Instagram → <b>Exportar al dispositivo</b> → solo <b>Seguidores y seguidos</b>.</li>
+          <li>Intervalo <b>Desde el principio</b>, formato <b>JSON</b> → <b>Iniciar exportación</b>.</li>
         </ol>
         <button class="btn ghost" id="zipGuideBtn" style="margin-top:10px">Ver la guía paso a paso</button>
       </details>
@@ -1100,12 +1100,12 @@ function openExport(){
 }
 /* guia paso a paso para pedir el .zip a Instagram. Las capturas van en ui/guia/zip_1.jpg ... zip_6.jpg */
 const ZIP_STEPS = [
-  ['Abre el Centro de cuentas', 'En Instagram (app o web) ve a <b>Más ☰ → Configuración</b> y entra en <b>Centro de cuentas</b>.', ''],
-  ['Tu información y permisos', 'Dentro del Centro de cuentas, pulsa <b>Tu información y permisos</b> y luego <b>Descargar tu información</b>.', ''],
-  ['Descargar o transferir información', 'Pulsa <b>Descargar o transferir información</b> y elige tu cuenta de Instagram.', ''],
-  ['Solo seguidores y seguidos', 'Elige <b>Parte de tu información</b> y marca solo <b>Seguidores y seguidos</b>. Así el archivo es pequeño y llega antes.', 'Si quieres que FollowLog marque tu Círculo íntimo, marca también «Amigos cercanos» si aparece.'],
-  ['Desde el principio y en JSON', 'Elige <b>Descargar en el dispositivo</b>. En <b>Intervalo de fechas</b> pon <b>Desde el principio</b> y en <b>Formato</b> elige <b>JSON</b>. Pulsa <b>Crear archivos</b>.', 'Si eliges otro intervalo de fechas, el .zip viene recortado y FollowLog solo aprovechará las fechas.'],
-  ['Descarga el .zip y arrástralo aquí', 'Instagram te avisa cuando el archivo está listo (puede tardar de minutos a unas horas). Descárgalo y <b>arrástralo a FollowLog</b> o pulsa <b>Elegir archivo</b>.', 'No hace falta poner ninguna contraseña en FollowLog.'],
+  ['Abre tu Cuenta de Meta', 'En Instagram ve a <b>Más ☰ → Configuración</b> y entra en <b>Cuenta de Meta</b>.', 'Antes se llamaba «Centro de cuentas».'],
+  ['Exportar tu información', 'Pulsa <b>Tu información y permisos</b> y luego <b>Exportar tu información</b>.', ''],
+  ['Crea la exportación', 'Pulsa <b>Crear exportación</b> y elige tu perfil de <b>Instagram</b>.', ''],
+  ['Solo seguidores y seguidos', 'Elige <b>Exportar al dispositivo</b>. En <b>Personalizar información</b> marca solo <b>Seguidores y seguidos</b> y pulsa <b>Guardar</b>. Así el archivo es pequeño y llega antes.', ''],
+  ['Desde el principio y en JSON', 'En <b>Intervalo de fechas</b> elige <b>Desde el principio</b> y en <b>Formato</b> elige <b>JSON</b>. Revisa el resumen y pulsa <b>Iniciar exportación</b>.', 'Si eliges otro intervalo de fechas, el .zip viene recortado y FollowLog solo aprovechará las fechas.'],
+  ['Descarga el .zip y arrástralo aquí', 'Instagram te avisa cuando está listo (de minutos a unas horas). Vuelve a <b>Exportar tu información</b>, pulsa <b>Descargar</b> y <b>arrastra el .zip a FollowLog</b> o usa <b>Elegir archivo</b>.', 'Tienes 4 días para descargarlo. No hace falta poner ninguna contraseña en FollowLog.'],
 ];
 function openZipGuide(i=0){
   const [t, txt, tip] = ZIP_STEPS[i], last = i === ZIP_STEPS.length - 1;
