@@ -1362,15 +1362,27 @@ def migrate_legacy_data():
 
 def clear_ui_cache():
     """El visor guarda copias de las paginas. Como la interfaz se sirve siempre desde la misma direccion,
-    sin esto podria mostrar una version vieja de la app. Se borra solo cuando cambia la version
-    (y siempre en la version de desarrollo, que cambia a menudo). La sesion (cookies) se conserva."""
+    sin esto podria mostrar una version vieja de la app. Se borra cuando cambian los archivos de la
+    interfaz (huella de ui/), aunque no cambie el numero de version, y siempre en la version de desarrollo.
+    La sesion (cookies) se conserva."""
+    import hashlib
+    h = hashlib.sha1(APP_VERSION.encode())
+    ui_dir = os.path.join(RES_DIR, "ui")
+    for root, _dirs, files in sorted(os.walk(ui_dir)):
+        for name in sorted(files):
+            try:
+                with open(os.path.join(root, name), "rb") as fh:
+                    h.update(name.encode() + fh.read())
+            except OSError:
+                pass
+    stamp = h.hexdigest()[:16]
     cfg = load_config()
-    if FROZEN and cfg.get("lastVersion") == APP_VERSION:
+    if FROZEN and cfg.get("uiStamp") == stamp:
         return
     profile = os.path.join(DATA_DIR, "sesion", "EBWebView", "Default")
     for name in ("Cache", "Code Cache"):
         shutil.rmtree(os.path.join(profile, name), ignore_errors=True)
-    save_config(lastVersion=APP_VERSION)
+    save_config(lastVersion=APP_VERSION, uiStamp=stamp)
 
 
 def main():
