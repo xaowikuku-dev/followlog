@@ -1122,6 +1122,25 @@ function openZipGuide(i=0){
   d.querySelector('[data-a=next]').onclick = next; d.querySelector('[data-a=prev]').onclick = prev;
 }
 $('#zipGuideBtn').onclick = e=>{ e.preventDefault(); openZipGuide(0); };
+/* recordatorio de track: apagado hasta que el usuario lo autoriza */
+async function setReminder(on){
+  const r = await pywebview.api.set_reminder(on);
+  state.reminder = !!(r && r.on);
+  const sw = document.getElementById('remSw'); if(sw) sw.classList.toggle('on', state.reminder);
+  toast(state.reminder ? 'Te avisaremos cuando puedas volver a hacer track' : 'Recordatorio desactivado');
+}
+document.addEventListener('click', e=>{ if(e.target.id === 'remSw') setReminder(!state.reminder); });
+function askReminder(){
+  if(dlg){ setTimeout(askReminder, 2000); return; }
+  const d = showDialog(`<div class="okc" style="background:color-mix(in srgb, var(--info) 16%, var(--panel));color:var(--info)">🔔</div>
+    <h3>¿Te aviso cuando puedas volver a hacer track?</h3>
+    <p>Windows te mostrará un aviso el día que termine la espera, aunque FollowLog esté cerrado. No arranca nada al encender el PC y puedes quitarlo cuando quieras en Ajustes.</p>
+    <div class="acts"><button class="btn ghost" data-a="no">No, gracias</button><button class="btn" data-a="yes">Sí, avísame</button></div>`,
+    {Escape: ()=>no()});
+  const no = async ()=>{ closeDialog(); await pywebview.api.set_reminder(false); };
+  d.querySelector('[data-a=no]').onclick = no;
+  d.querySelector('[data-a=yes]').onclick = ()=>{ closeDialog(); setReminder(true); };
+}
 /* "¿Por que tarda tanto?" */
 $('#whySlow').onclick = ()=>{
   const d = showDialog(`<div class="okc" style="background:color-mix(in srgb, var(--info) 16%, var(--panel));color:var(--info)">?</div>
@@ -1167,6 +1186,7 @@ window.onTrackEvent = (kind, p)=>{
   }
   if(kind==='done'){
     running = false; trackEta = null; targetData = null; $('#whySlow').hidden = true; renderTargetSetup();
+    if(p.ok && p.askReminder) setTimeout(askReminder, 4000);
     if(p.ok && p.targetOnly){ $('#hBar').style.width = '100%'; applyState(p.state);
       toast(`Seguimiento de @${p.target ? p.target.u : ''} guardado`); go('target'); return; }
     if(p.ok && p.target) setTimeout(()=>toast(`También se guardó el seguimiento de @${p.target.u}`), 2600);
@@ -1638,6 +1658,8 @@ function renderSettings(){
       <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
     <div class="row"><div class="lbl"><b>Preguntar antes de abrir un perfil</b><small>Evita abrir el navegador sin querer</small></div>
       <button class="switch${ui.confirmOpen!==false?' on':''}" data-toggle="confirmOpen" aria-label="Preguntar antes de abrir un perfil"></button></div>
+    <div class="row"><div class="lbl"><b>Avisarme cuando pueda volver a hacer track</b><small>Windows te avisa el día que termina la espera, aunque la app esté cerrada. No arranca nada al encender el PC</small></div>
+      <button class="switch${state.reminder?' on':''}" id="remSw" aria-label="Recordatorio de track"></button></div>
     <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tus tracks a "Trackeos usados" y "Cuentas trackeadas". Solo envía números, nada de tu cuenta</small></div>
       <button class="switch${ui.onlineCounter!==false?' on':''}" data-toggle="onlineCounter" aria-label="Contador online"></button></div>
 

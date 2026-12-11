@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 UPDATE_REPO = "xaowikuku-dev/followlog"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
@@ -641,7 +641,7 @@ def build_state():
             "followingDiffs": list(reversed(g_diffs)), "relations": rel,
             "trackEstimate": estimate_track(len(current), len(following)) if current else None,
             "trackOptions": track_options(*_option_counts(current, following), tgt),
-            "trackLimit": TRACK_LIMIT, "xCap": X_CAP,
+            "trackLimit": TRACK_LIMIT, "xCap": X_CAP, "reminder": reminder_on(),
             "target": tgt,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
             "photos": photos, "nextAuto": next_auto, "cooldownDays": cfg0.get("lastCooldownDays") or COOLDOWN_DAYS,
@@ -1358,6 +1358,10 @@ class Api:
             log(f"Track OK (modo {mode})")
             if mode == "all":
                 counter_add_track(getattr(self._ig, "_read_count", 0))
+                if reminder_on():
+                    schedule_reminder(load_config().get("cooldownUntil"))
+                elif not load_config().get("reminderAsked"):
+                    result["askReminder"] = True
         except TrackError as e:
             result = {"ok": False, "error": str(e)}
             log(f"ERROR: {e}")
@@ -1466,6 +1470,19 @@ class Api:
             file_types=("Export de Instagram (*.zip;*.json;*.html)", "Todos los archivos (*.*)"))
         return self.import_path(res[0]) if res else None
 
+    # ---- recordatorio de track (lo activa el usuario; viene apagado)
+    def set_reminder(self, on):
+        cur = load_config().get("ui") or {}
+        cur["reminder"] = bool(on)
+        save_config(ui=cur, reminderAsked=True)
+        if on:
+            nxt = build_state().get("nextAuto")
+            if nxt:
+                schedule_reminder(nxt)
+        else:
+            cancel_reminder()
+        return {"ok": True, "on": bool(on)}
+
     # ---- exportar listas a Excel (.xlsx) o CSV
     def export_list(self, kind, fmt="xlsx"):
         """Guarda una lista (seguidores, seguidos, mutuos, no te siguen, no sigues) como Excel o CSV."""
@@ -1512,7 +1529,7 @@ class Api:
     # ---- ajustes de la interfaz (tamaño, tema, animaciones...)
     def set_ui(self, ui):
         allowed = {"scale": {"0.9", "1", "1.12", "1.25"}, "theme": {"gray", "oled", "slate", "warm"},
-                   "motion": {"full", "reduced"}, "confirmOpen": {True, False},
+                   "motion": {"full", "reduced"}, "confirmOpen": {True, False}, "reminder": {True, False},
                    "onlineCounter": {True, False}}
         cur = load_config().get("ui") or {}
         for k, ok in allowed.items():
@@ -1914,6 +1931,54 @@ def estimate_track(nf, ng, mode="all", xf=None, xg=None, xu=None):
     return est
 
 
+# ================================================================ recordatorio de track (opcional)
+REMINDER_TASK = "FollowLog\\Recordatorio"
+
+
+def reminder_on():
+    """El aviso de Windows solo existe si el usuario lo activo (viene apagado)."""
+    return (load_config().get("ui") or {}).get("reminder") is True
+
+
+def schedule_reminder(when_iso):
+    """Programa en Windows un unico aviso para cuando termine la espera (tarea del usuario, sin admin).
+    Abre FollowLog con --recordatorio, que pregunta si quieres abrir la app. Se borra sola al caducar."""
+    if not FROZEN or os.name != "nt" or not when_iso:
+        return False
+    import subprocess
+    import tempfile
+    from xml.sax.saxutils import escape
+    end = (datetime.strptime(when_iso, "%Y-%m-%dT%H:%M:%S") + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    xml = f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>FollowLog: aviso de que ya puedes volver a hacer track</Description></RegistrationInfo>
+  <Triggers><TimeTrigger><StartBoundary>{when_iso}</StartBoundary><EndBoundary>{end}</EndBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings><StartWhenAvailable>true</StartWhenAvailable><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><DeleteExpiredTaskAfter>PT1H</DeleteExpiredTaskAfter>
+    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy></Settings>
+  <Actions Context="Author"><Exec><Command>{escape(sys.executable)}</Command><Arguments>--recordatorio</Arguments></Exec></Actions>
+</Task>"""
+    path = os.path.join(tempfile.gettempdir(), "followlog_recordatorio.xml")
+    with open(path, "w", encoding="utf-16") as fh:
+        fh.write(xml)
+    r = subprocess.run(["schtasks", "/Create", "/TN", REMINDER_TASK, "/XML", path, "/F"],
+                       capture_output=True, creationflags=0x08000000)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    log(f"Recordatorio programado para {when_iso}" if r.returncode == 0 else f"No se pudo programar el recordatorio: {r.stderr[:200]!r}")
+    return r.returncode == 0
+
+
+def cancel_reminder():
+    if not FROZEN or os.name != "nt":
+        return
+    import subprocess
+    subprocess.run(["schtasks", "/Delete", "/TN", REMINDER_TASK, "/F"], capture_output=True, creationflags=0x08000000)
+
+
 def export_rows(people):
     """Filas para exportar: @, nombre, verificado, desde, etiqueta, fijado, enlace e ID."""
     labels = load_labels()
@@ -2019,6 +2084,15 @@ def clear_ui_cache():
 
 
 def main():
+    if "--recordatorio" in sys.argv:   # lo abre el aviso programado de Windows
+        import ctypes
+        if already_running():
+            return
+        ok = ctypes.windll.user32.MessageBoxW(
+            None, "Ya terminó la espera: puedes volver a hacer track.\n\n¿Abrir FollowLog ahora?",
+            "FollowLog", 0x04 | 0x40 | 0x40000)   # Si/No, informacion, siempre encima
+        if ok != 6:    # 6 = Si
+            return
     if already_running():
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, "FollowLog ya está abierto.\nBúscalo en la barra de tareas.",

@@ -69,6 +69,10 @@ Filename: "{app}\{#AppExe}"; Description: "Abrir {#AppName}"; Flags: nowait post
 ; actualizacion automatica (silenciosa): vuelve a abrir la app sola
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
+[UninstallRun]
+; quita el recordatorio de track si el usuario lo habia activado
+Filename: "schtasks.exe"; Parameters: "/Delete /TN ""FollowLog\Recordatorio"" /F"; Flags: runhidden; RunOnceId: "QuitarRecordatorio"
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
