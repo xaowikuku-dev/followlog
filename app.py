@@ -1466,6 +1466,44 @@ class Api:
             file_types=("Export de Instagram (*.zip;*.json;*.html)", "Todos los archivos (*.*)"))
         return self.import_path(res[0]) if res else None
 
+    # ---- exportar listas a Excel (.xlsx) o CSV
+    def export_list(self, kind, fmt="xlsx"):
+        """Guarda una lista (seguidores, seguidos, mutuos, no te siguen, no sigues) como Excel o CSV."""
+        st = build_state()
+        rel = st.get("relations") or {}
+        g_snaps = list_snapshots("following")
+        following = load_snapshot(g_snaps[-1])[1] if g_snaps else []
+        lists = {"followers": ("Seguidores", st["current"]), "following": ("Seguidos", following),
+                 "mutual": ("Mutuos", rel.get("mutual") or []), "notBack": ("No te siguen de vuelta", rel.get("notBack") or []),
+                 "fans": ("No sigues de vuelta", rel.get("fans") or [])}
+        if kind not in lists:
+            return {"ok": False, "error": "Lista desconocida."}
+        title, people = lists[kind]
+        if not people:
+            return {"ok": False, "error": f"La lista «{title}» está vacía."}
+        fmt = "csv" if fmt == "csv" else "xlsx"
+        name = f"FollowLog - {title} - {datetime.now().strftime('%Y-%m-%d')}.{fmt}"
+        res = self._window.create_file_dialog(webview.FileDialog.SAVE, directory=os.path.expanduser("~/Documents"),
+                                              save_filename=name,
+                                              file_types=(("Excel (*.xlsx)",) if fmt == "xlsx" else ("CSV (*.csv)",)))
+        if not res:
+            return {"ok": False, "cancelled": True}
+        path = res if isinstance(res, str) else res[0]
+        try:
+            export_people(people, path, fmt, title)
+        except OSError as e:
+            return {"ok": False, "error": f"No se pudo guardar: {e}"}
+        log(f"Exportado {title} ({len(people)}) a {os.path.basename(path)}")
+        return {"ok": True, "path": path, "count": len(people)}
+
+    def open_path(self, path):
+        """Abre el archivo exportado (o su carpeta) con el programa de Windows."""
+        try:
+            os.startfile(path)
+            return True
+        except OSError:
+            return False
+
     # ---- tutorial de bienvenida (se muestra solo la primera vez; se puede repetir con el boton "?")
     def set_tutorial_done(self, done=True):
         save_config(tutorialDone=bool(done))
@@ -1874,6 +1912,54 @@ def estimate_track(nf, ng, mode="all", xf=None, xg=None, xu=None):
     if xu:
         est.update({"xu": xu, "xf": xf, "xg": xg})
     return est
+
+
+def export_rows(people):
+    """Filas para exportar: @, nombre, verificado, desde, etiqueta, fijado, enlace e ID."""
+    labels = load_labels()
+    cats = {c["id"]: c["name"] for c in labels.get("categories", [])}
+    rows = []
+    for p in people:
+        key = f"id:{p['id']}" if p.get("id") else f"u:{p['u'].lower()}"
+        rows.append(["@" + p["u"], p.get("name") or "", "Sí" if p.get("v") else "",
+                     datetime.fromtimestamp(p["t"]).strftime("%Y-%m-%d") if p.get("t") else "",
+                     cats.get(labels.get("tags", {}).get(key), ""), "Sí" if key in labels.get("pins", []) else "",
+                     p.get("href") or f"https://www.instagram.com/{p['u']}", p.get("id") or ""])
+    return rows
+
+
+EXPORT_HEAD = ["Usuario", "Nombre", "Verificado", "Desde", "Etiqueta", "Fijado", "Enlace", "ID"]
+
+
+def export_people(people, path, fmt, title):
+    rows = export_rows(people)
+    if fmt == "csv":   # ; y BOM: Excel en español lo abre bien con tildes y columnas
+        import csv
+        with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh, delimiter=";")
+            w.writerow(EXPORT_HEAD)
+            w.writerows(rows)
+        return
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    ws.append(EXPORT_HEAD)
+    for r in rows:
+        ws.append(r)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="2C2C31")
+    for col, width in zip("ABCDEFGH", (24, 28, 11, 12, 18, 8, 40, 16)):
+        ws.column_dimensions[col].width = width
+    for i in range(2, len(rows) + 2):   # enlace clicable
+        cell = ws[f"G{i}"]
+        cell.hyperlink = cell.value
+        cell.font = Font(color="4A9EFF", underline="single")
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    wb.save(path)
 
 
 def _ver(v):
