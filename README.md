@@ -29,3 +29,7 @@ App de escritorio para Windows (antes llamada IG Tracker) que lleva el control d
 ## Aviso
 
 Proyecto personal e independiente, no afiliado a Instagram ni a Meta. Instagram es una marca de Meta. El track automático lee tus listas como lo hace la web de Instagram, despacio y con pausas; úsalo con moderación y bajo tu responsabilidad.
+
+## Licencia
+
+Copyright (C) 2026 xaowikuku-dev. FollowLog es software libre bajo la licencia [GPL-3.0](LICENSE): puedes usarlo, estudiarlo y modificarlo, pero si publicas una versión modificada tiene que ser también de código abierto, con la misma licencia y manteniendo este aviso de autoría.
