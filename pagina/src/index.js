@@ -160,9 +160,34 @@ async function counters(env) {
   }
 }
 
+/* Video de presentacion: archivo estatico, con soporte de "Range" (adelantar el video y Safari/iPhone). */
+async function video(request, env) {
+  const url = new URL(request.url);
+  const res = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET" }));
+  if (!res.ok) return res;
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  const base = { "content-type": type, "accept-ranges": "bytes", "cache-control": "public, max-age=86400" };
+  const range = request.headers.get("range");
+  if (!range) {
+    return new Response(request.method === "HEAD" ? null : res.body, { headers: base });
+  }
+  const buf = await res.arrayBuffer();
+  const size = buf.byteLength;
+  const m = /bytes=(\d*)-(\d*)/.exec(range);
+  let start = m && m[1] !== "" ? parseInt(m[1], 10) : NaN;
+  let end = m && m[2] !== "" ? parseInt(m[2], 10) : NaN;
+  if (isNaN(start)) { start = size - (isNaN(end) ? size : end); end = size - 1; }
+  if (isNaN(end) || end >= size) end = size - 1;
+  if (start < 0 || start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+  return new Response(request.method === "HEAD" ? null : buf.slice(start, end + 1), {
+    status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) },
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/video/") && env.ASSETS) return video(request, env);
     if (pathname === "/descargar") return Response.redirect(DESCARGAS_ACTIVAS ? DOWNLOAD : new URL("/", request.url).toString(), 302);
     if (pathname === "/api/info") {
       const [list, cnt] = await Promise.all([releases(ctx).catch(() => FALLBACK_RELEASES), counters(env)]);
@@ -211,6 +236,9 @@ const PAGE = `<!DOCTYPE html>
   header .gh.off,header .gh.off:hover{color:var(--mut);border-color:var(--line);opacity:.55;cursor:not-allowed}
   .meta{margin-top:12px;color:var(--mut);font-size:13px}
   .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}
+  /* video de presentacion (archivo en pagina/public/video, servido como recurso estatico del Worker) */
+  .vid{margin-top:8px;padding:10px;border-radius:20px;overflow:hidden;animation:pop .6s backwards .15s;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  .vid video{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#0e0e10}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
   .stat{padding:18px 22px;animation:pop .5s backwards}
   .stat small{color:var(--mut);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
@@ -249,6 +277,8 @@ const PAGE = `<!DOCTYPE html>
       : `<span class="btn off" id="dl" aria-disabled="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga disponible pronto</span>`}
     <p class="meta" id="meta">Gratis · Windows 10 y 11 (64 bits) · Pronto en celular</p>
   </section>
+
+  <div class="card vid"><video src="/video/followlog-presentacion.mp4" poster="/video/followlog-presentacion.jpg" controls playsinline preload="metadata"></video></div>
 
   <div class="stats">
     <div class="card stat"><small><span class="dot"></span>Trackeos usados</small><b id="sTotal">—</b></div>

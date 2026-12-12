@@ -9,3 +9,9 @@ preview_urls = false
 binding = "DB"
 database_name = "ig-tracker-contador"
 database_id = "ad79ac11-de10-4a69-969a-8327ba973697"
+
+# archivos estaticos (video de presentacion): se sirven antes que el Worker
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/video/*"]   # el Worker atiende los "Range" para que el video se pueda adelantar (y funcione en iPhone)

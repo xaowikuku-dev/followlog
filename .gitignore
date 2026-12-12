@@ -34,3 +34,6 @@ pagina/.wrangler/
 # Estado actual privado (lo lee la skill /update-followlog)
 FOLLOWLOG/
 PROMPT_REEL_OFICIAL.md
+
+# video de la pagina de descarga (pesado; el original esta en _Videos Terminados)
+pagina/public/video/
