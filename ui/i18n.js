@@ -178,6 +178,8 @@
     'Difumina fotos, nombres y @ para grabar o hacer capturas. Atajo: Ctrl + Shift + H': 'Blurs photos, names and @ so you can record or take screenshots. Shortcut: Ctrl + Shift + H',
     'Modo captura activado: fotos, nombres y @ difuminados': 'Capture mode on: photos, names and @ blurred',
     'Modo captura desactivado': 'Capture mode off',
+    'FollowLog es gratis y lo hace una sola persona. Si te resulta útil, puedes ayudar a que siga mejorando.': 'FollowLog is free and made by one person. If you find it useful, you can help keep it improving.',
+    'Donar con Mercado Pago': 'Donate with Mercado Pago', 'Yape o tarjeta · el monto lo eliges tú': 'Yape or card · you choose the amount',
     'Preguntar antes de abrir un perfil': 'Ask before opening a profile', 'Evita abrir el navegador sin querer': 'Avoids opening the browser by accident',
     'Contador online': 'Online counter',
     'Suma tus tracks a "Trackeos usados" y "Cuentas trackeadas". Solo envía números, nada de tu cuenta': 'Adds your tracks to “Tracks run” and “Accounts tracked”. It only sends numbers, nothing about your account',

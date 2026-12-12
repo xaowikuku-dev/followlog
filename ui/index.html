@@ -285,6 +285,18 @@
     background:color-mix(in srgb, #eb7a8f 16%, transparent);animation:beat 1.6s ease-in-out infinite}
   .dialog .heart svg{width:30px;height:30px;fill:#eb7a8f}
   @keyframes beat{0%,60%,100%{transform:scale(1)}15%{transform:scale(1.12)}30%{transform:scale(1)}45%{transform:scale(1.08)}}
+  .dialog.supd{width:420px}
+  .sup-list{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+  .sup{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:14px;cursor:pointer;text-align:left;font:inherit;color:var(--txt);
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);transition:transform .15s,background .2s,border-color .2s}
+  .sup:hover:not(:disabled){transform:translateY(-1px);background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+  .sup:disabled{opacity:.5;cursor:not-allowed}
+  .sup .si{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.08);color:#eb7a8f}
+  .sup .si svg{width:19px;height:19px}
+  .sup .st{flex:1;min-width:0} .sup b{display:block;font-size:14px} .sup small{color:var(--mut);font-size:12px}
+  .sup .sa{color:var(--mut);font-size:16px;transition:transform .2s} .sup:hover:not(:disabled) .sa{transform:translateX(3px);color:var(--txt)}
+  .sup .mpl{flex:none;background:#fff;border-radius:10px;padding:6px 10px;display:grid;place-items:center}   /* logo oficial a color sobre blanco */
+  .sup .mpl img{height:30px;width:auto;display:block}
   .dialog .soon{display:inline-block;margin-top:16px;padding:6px 14px;border-radius:20px;font-size:12px;color:var(--mut);border:1px dashed var(--line2)}
 
   /* ---------- ajustes ---------- */
@@ -1726,14 +1738,20 @@ function renderSettings(){
 $('#gearBtn').onclick = openSettings;
 
 /* ---------- apoyar: por ahora solo la ventana, sin enlaces ---------- */
+/* Apoyar: donaciones con Mercado Pago (link de pago con monto libre). Logo oficial sin modificar en ui/marcas/ */
+const SUPPORT = { donate: 'https://link.mercadopago.com.pe/followlog' };
 $('#supportBtn').onclick = ()=>{
   const d = showDialog(`<div class="heart"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg></div>
     <h3>Apoya FollowLog</h3>
-    <p>FollowLog es gratis. Si te resulta útil y quieres ayudar a que siga mejorando, pronto podrás apoyarlo desde aquí.</p>
-    <span class="soon">Próximamente</span>
-    <div class="acts"><button class="btn" data-a="ok">Entendido</button></div>`,
+    <p>FollowLog es gratis y lo hace una sola persona. Si te resulta útil, puedes ayudar a que siga mejorando.</p>
+    <div class="sup-list">
+      <button class="sup" data-a="don"><span class="st"><b>Donar con Mercado Pago</b><small>Yape o tarjeta · el monto lo eliges tú</small></span><span class="mpl"><img src="marcas/mercadopago.svg" alt="Mercado Pago"></span></button>
+    </div>
+    <div class="acts"><button class="btn ghost" data-a="ok">Cerrar</button></div>`,
     {Escape: closeDialog, Enter: closeDialog}, {glass: true});
+  d.classList.add('supd');
   d.querySelector('[data-a=ok]').onclick = closeDialog;
+  d.querySelector('[data-a=don]').onclick = ()=>{ if(SUPPORT.donate && window.pywebview) pywebview.api.open_url(SUPPORT.donate); };
 };
 
 window.addEventListener('pywebviewready', async ()=>{
