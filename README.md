@@ -10,15 +10,16 @@ App de escritorio para Windows (antes llamada IG Tracker) que lleva el control d
 - **Windows 10 u 11 de 64 bits.**
 - **Microsoft Edge WebView2 Runtime**, que viene incluido en Windows 11 y en Windows 10 actualizado. Si la app no abre, descárgalo gratis de [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) (opción "Evergreen Bootstrapper").
 - **Conexión a internet** para el track automático, las actualizaciones y el contador.
-- **Tu cuenta de Instagram.** También puedes usar solo el archivo .zip de "Descargar tu información" de Instagram: con el zip no hace falta poner ninguna contraseña dentro de la app.
+- **Tu cuenta de Instagram.** También puedes usar solo el archivo .zip de "Exportar tu información" de Instagram (la app trae una guía paso a paso): con el zip no hace falta poner ninguna contraseña dentro de la app.
 
 ## Descargar
 
-**[⬇ Descargar FollowLog](https://github.com/xaowikuku-dev/followlog/releases/latest/download/FollowLog-Setup.exe)** (siempre la última versión). También está en la página de **[Releases](../../releases/latest)**.
+**[⬇ Descargar FollowLog](https://github.com/xaowikuku-dev/followlog/releases/latest/download/FollowLog-Setup.exe)** (siempre la última versión). También en la página **[followlog.willig.workers.dev](https://followlog.willig.workers.dev)** y en **[Releases](../../releases/latest)**.
 
 - No necesita permisos de administrador.
 - Windows puede mostrar "Windows protegió su PC" porque el instalador no está firmado: **Más información → Ejecutar de todas formas**.
 - La app avisa sola cuando hay una versión nueva.
+- Disponible en español e inglés (Ajustes → Idioma).
 
 ## Privacidad
 
