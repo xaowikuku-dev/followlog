@@ -13,7 +13,7 @@ const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download/FollowLog-
 const CACHE_SECONDS = 600;
 // Interruptor: false = la pagina no ofrece la descarga ni enlaza a GitHub (el boton queda gris "Descarga disponible pronto"
 // y /descargar vuelve a la pagina). Para reactivarlo: true y volver a desplegar.
-const DESCARGAS_ACTIVAS = false;
+const DESCARGAS_ACTIVAS = true;
 
 // Copia del historial de versiones (sacada de GitHub el 12 dic 2026). Se muestra cuando GitHub rechaza la consulta
 // (desde Cloudflare, sin token, a menudo supera el limite de 60 por hora). Al publicar una version nueva, actualizarla.
