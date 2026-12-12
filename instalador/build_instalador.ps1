@@ -17,7 +17,7 @@ if ($LASTEXITCODE) { throw "PyInstaller fallÃ³" }
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "No se encontrÃ³ Inno Setup (winget install JRSoftware.InnoSetup)" }
-& $iscc /Q "/DAppVersion=$version" "$PSScriptRoot\IGTracker.iss"
+& $iscc /Q "/DAppVersion=$version" "$PSScriptRoot\FollowLog.iss"
 if ($LASTEXITCODE) { throw "Inno Setup fallÃ³" }
 
 $out = "$root\build\instalador\FollowLog-Setup-$version.exe"

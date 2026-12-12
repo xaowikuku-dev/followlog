@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>IG Tracker · cómo se ve en distintos monitores</title>
+<title>FollowLog · cómo se ve en distintos monitores</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:#0b0b0d;color:#ececef;font:14px/1.4 "Segoe UI",system-ui,sans-serif;padding:28px 30px 40px}
@@ -29,7 +29,7 @@
 </style>
 </head>
 <body>
-<h1>IG Tracker en distintos monitores</h1>
+<h1>FollowLog en distintos monitores</h1>
 <p class="sub">La ventana mide 1311 × 784. Si no cabe, se reduce en proporción (ventana y contenido) para que se vea entera. Dibujado a escala, con la app real dentro.</p>
 <div class="grid" id="grid"></div>
 <p class="legend">Verde: se ve al tamaño normal. Naranja: la ventana y su contenido se reducen en proporción para caber.
@@ -58,7 +58,7 @@
       <div class="monitor" style="width:${CARD_W + 12}px;height:${Math.round(lh * k) + 12}px">
         <div class="taskbar" style="height:${TASKBAR * k}px"><i></i></div>
         <div class="win" style="left:${(aw - ww) / 2 * k}px;top:${(ah - wh) / 2 * k}px;width:${ww * k}px;height:${wh * k}px">
-          <div class="titlebar" style="height:${TITLE * k}px;font-size:${12 * k}px;padding-left:${10 * k}px">IG Tracker
+          <div class="titlebar" style="height:${TITLE * k}px;font-size:${12 * k}px;padding-left:${10 * k}px">FollowLog
             <div class="ctrls">${['–', '□', '✕'].map((c, j) => `<span class="${j === 1 ? 'off' : ''}" style="width:${46 * k}px;font-size:${12 * k}px">${c}</span>`).join('')}</div></div>
           <iframe class="frame" id="f${i}" src="../ui/index.html?fit=${f}" style="top:${TITLE * k}px;width:${ww - 2}px;height:${wh - TITLE - 2}px;transform:scale(${k})"></iframe>
         </div>
