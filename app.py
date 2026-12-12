@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.6"
+APP_VERSION = "1.1.7"
 UPDATE_REPO = "xaowikuku-dev/followlog"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
@@ -1736,9 +1736,15 @@ class Api:
                     shutil.move(src, os.path.join(trash_dir(), name))
         return build_state()
 
+    # enlaces que la interfaz puede abrir en el navegador (perfiles de Instagram y el link de donaciones)
+    OPEN_URL_OK = (r"^https://(www\.)?instagram\.com/", r"^https://link\.mercadopago\.com\.pe/followlog/?$")
+
     def open_url(self, url):
-        if re.match(r"^https://(www\.)?instagram\.com/", url):
+        if any(re.match(p, str(url or "")) for p in self.OPEN_URL_OK):
             webbrowser.open(url)
+            return True
+        log(f"Enlace no permitido: {str(url)[:80]}")
+        return False
 
     def data_summary(self):
         """Que hay guardado y cuanto ocupa, para la pantalla de borrar datos."""
