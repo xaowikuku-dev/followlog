@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.5"
+APP_VERSION = "1.1.6"
 UPDATE_REPO = "xaowikuku-dev/followlog"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
