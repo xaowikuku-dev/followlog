@@ -3,7 +3,7 @@
    - Mientras dura, la app usa DATOS DE SIMULACION y una API falsa:
      nada de lo que se haga en el tutorial (fijar, etiquetar, track...) toca los datos reales.
    - Pantalla oscura con un foco que se mueve y cambia de tamaño, texto animado y una flecha.
-   - 6 pasos; cada uno puede tener varias fases interactivas (espera a que el usuario pulse).
+   - 7 pasos; cada uno puede tener varias fases interactivas (espera a que el usuario pulse).
    - "Siguiente" tiene una cuenta atras para que de tiempo a leer. */
 (() => {
   'use strict';
@@ -282,7 +282,7 @@
     return false;
   }
 
-  /* 6 pasos. Cada fase: target (selector o lista), y "click" (espera a que pulse el objetivo),
+  /* 7 pasos. Cada fase: target (selector o lista), y "click" (espera a que pulse el objetivo),
      "signal" (espera un evento de la app) o "next" (boton Siguiente con cuenta atras) */
   const STEPS = [
     {title: 'Haz un Track', phases: [
@@ -322,6 +322,12 @@
     {title: 'Siempre a mano', phases: [
       {target: ['#ver', '#helpBtn'], next: true, pad: 8,
        text: 'Abajo ves la versión (un punto naranja avisa de actualizaciones) y el botón «?» para repetir este tutorial cuando quieras.'},
+    ]},
+    {title: 'Seguimiento', phases: [
+      {target: 'nav [data-tab="target"]', click: true,
+       text: 'Pulsa Seguimiento para trackear a una persona con su @.'},
+      {before: () => sleep(400), target: ['#target .ttip', '#target .tsetup'], next: true, pad: 8, title: 'Una persona a la vez',
+       text: 'Escribe su @ y, al pulsar Track, elige qué leer. Si su perfil es público o la sigues, verás sus seguidores, a quién sigue y sus cambios de foto. Necesita tu sesión de Instagram: para tus propios datos es mejor el .zip.'},
     ]},
   ];
 
