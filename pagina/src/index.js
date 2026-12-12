@@ -11,6 +11,96 @@
 const REPO = "xaowikuku-dev/followlog";
 const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download/FollowLog-Setup.exe`;
 const CACHE_SECONDS = 600;
+// Interruptor: false = la pagina no ofrece la descarga ni enlaza a GitHub (el boton queda gris "Descarga disponible pronto"
+// y /descargar vuelve a la pagina). Para reactivarlo: true y volver a desplegar.
+const DESCARGAS_ACTIVAS = false;
+
+// Copia del historial de versiones (sacada de GitHub el 12 dic 2026). Se muestra cuando GitHub rechaza la consulta
+// (desde Cloudflare, sin token, a menudo supera el limite de 60 por hora). Al publicar una version nueva, actualizarla.
+const FALLBACK_RELEASES = [
+ {
+  "version": "1.1.4",
+  "date": "2026-12-12T03:31:31Z",
+  "notes": [
+   "Nuevo: modo captura para grabar o hacer capturas sin mostrar fotos, nombres ni @ (Ctrl + Shift + H)"
+  ]
+ },
+ {
+  "version": "1.1.3",
+  "date": "2026-12-11T21:32:50Z",
+  "notes": [
+   "Nuevo: exportar tus listas a Excel o CSV",
+   "Nuevo: guía paso a paso con capturas para pedir el .zip a Instagram",
+   "Nuevo: aviso opcional de Windows cuando puedas volver a hacer track (tú decides si lo activas)",
+   "Nuevo: idioma inglés en Ajustes"
+  ]
+ },
+ {
+  "version": "1.1.2",
+  "date": "2026-12-11T20:43:50Z",
+  "notes": [
+   "Nuevo: contador de Cuentas trackeadas junto a Trackeos usados"
+  ]
+ },
+ {
+  "version": "1.1.1",
+  "date": "2026-12-11T20:28:45Z",
+  "notes": [
+   "Nuevo: pestaña Seguimiento para trackear a una persona con su @",
+   "Ves sus seguidores, a quién sigue y sus cambios de foto de perfil",
+   "Al pulsar Track eliges qué trackear",
+   "Más seguro: máximo 1.500 personas por track, las listas grandes se leen por partes y la espera va de 1 a 5 días"
+  ]
+ },
+ {
+  "version": "1.1.0",
+  "date": "2026-12-11T20:29:03Z",
+  "notes": [
+   "Nuevo nombre: IG Tracker ahora es FollowLog",
+   "Nuevo logo"
+  ]
+ },
+ {
+  "version": "1.0.4",
+  "date": "2026-12-11T18:19:59Z",
+  "notes": [
+   "Nuevo: el track va más rápido o más despacio según tus seguidores y seguidos",
+   "Nuevo: antes de empezar te dice cuánto tardará, aproximadamente"
+  ]
+ },
+ {
+  "version": "1.0.3",
+  "date": "2026-12-11T18:07:01Z",
+  "notes": [
+   "Nuevo: historial de actualizaciones con sus fechas en «Estás al día»"
+  ]
+ },
+ {
+  "version": "1.0.2",
+  "date": "2026-12-11T17:59:33Z",
+  "notes": [
+   "Arreglado: el botón Actualizar no instalaba la versión nueva",
+   "Arreglado: Desinstalar desde Ajustes ahora espera a que la app se cierre"
+  ]
+ },
+ {
+  "version": "1.0.1",
+  "date": "2026-12-11T17:47:22Z",
+  "notes": [
+   "Prueba del sistema de actualizaciones",
+   "La interfaz se refresca sola al actualizar"
+  ]
+ },
+ {
+  "version": "1.0.0",
+  "date": "2026-12-11T17:46:25Z",
+  "notes": [
+   "Primera versión pública",
+   "Track automático y por zip, relaciones, cambios, fijados y etiquetas",
+   "Contador online: Trackeos totales en la App"
+  ]
+ }
+];
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
@@ -34,10 +124,15 @@ async function releases(ctx) {
   const key = new Request("https://followlog.cache/releases");
   const hit = await cache.match(key);
   if (hit) return hit.json();
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
-    headers: { "accept": "application/vnd.github+json", "user-agent": "FollowLog-pagina" },
-  });
-  if (!r.ok) return [];
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+      headers: { "accept": "application/vnd.github+json", "user-agent": "FollowLog-pagina" },
+    });
+  } catch {
+    return FALLBACK_RELEASES;
+  }
+  if (!r.ok) return FALLBACK_RELEASES;   // GitHub rechazo la consulta: se usa la copia guardada
   const list = (await r.json())
     .filter((x) => !x.draft && !x.prerelease)
     .map((x) => ({ version: String(x.tag_name || "").replace(/^v/i, ""), date: x.published_at || x.created_at, notes: notesOf(x.body) }))
@@ -61,10 +156,10 @@ async function counters(env) {
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    if (pathname === "/descargar") return Response.redirect(DOWNLOAD, 302);
+    if (pathname === "/descargar") return Response.redirect(DESCARGAS_ACTIVAS ? DOWNLOAD : new URL("/", request.url).toString(), 302);
     if (pathname === "/api/info") {
-      const [list, cnt] = await Promise.all([releases(ctx).catch(() => []), counters(env)]);
-      return json({ version: list[0]?.version || null, downloadUrl: DOWNLOAD, releases: list, ...cnt });
+      const [list, cnt] = await Promise.all([releases(ctx).catch(() => FALLBACK_RELEASES), counters(env)]);
+      return json({ version: list[0]?.version || null, downloadUrl: DESCARGAS_ACTIVAS ? DOWNLOAD : null, releases: list, ...cnt });
     }
     if (pathname === "/" || pathname === "/index.html") {
       return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "max-age=300" } });
@@ -105,6 +200,8 @@ const PAGE = `<!DOCTYPE html>
   .btn{display:inline-flex;align-items:center;gap:10px;margin-top:28px;padding:15px 30px;border-radius:14px;background:var(--main-hi);color:#141416;font-weight:700;font-size:16px;text-decoration:none;transition:transform .15s, box-shadow .2s}
   .btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(228,228,231,.15)}
   .btn svg{width:18px;height:18px}
+  .btn.off,.btn.off:hover{background:var(--panel2);color:var(--mut);border:1px solid var(--line2);cursor:not-allowed;transform:none;box-shadow:none}
+  header .gh.off,header .gh.off:hover{color:var(--mut);border-color:var(--line);opacity:.55;cursor:not-allowed}
   .meta{margin-top:12px;color:var(--mut);font-size:13px}
   .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
@@ -134,13 +231,15 @@ const PAGE = `<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <header><span class="lg">${LUPA}</span>FollowLog<a class="gh" href="https://github.com/${REPO}" target="_blank" rel="noopener">Código abierto en GitHub</a></header>
+  <header><span class="lg">${LUPA}</span>FollowLog${DESCARGAS_ACTIVAS ? `<a class="gh" href="https://github.com/${REPO}" target="_blank" rel="noopener">Código abierto en GitHub</a>` : `<span class="gh off" aria-disabled="true">Código abierto en GitHub</span>`}</header>
 
   <section class="hero">
     <div class="big">${LUPA}</div>
     <h1>FollowLog</h1>
     <p class="tag">El registro de tus seguidores de Instagram: quién te siguió, quién se fue y quién cambió de @.</p>
-    <a class="btn" id="dl" href="${DOWNLOAD}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga la última versión</a>
+    ${DESCARGAS_ACTIVAS
+      ? `<a class="btn" id="dl" href="${DOWNLOAD}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga la última versión</a>`
+      : `<span class="btn off" id="dl" aria-disabled="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga disponible pronto</span>`}
     <p class="meta" id="meta">Gratis · Windows 10 y 11 (64 bits) · Pronto en celular</p>
   </section>
 
@@ -163,7 +262,7 @@ const PAGE = `<!DOCTYPE html>
   <div class="card note">Windows puede mostrar <b>«Windows protegió su PC»</b> porque la app es nueva y no tiene una firma digital de pago. Pulsa <b>«Más información» → «Ejecutar de todas formas»</b>. Solo sale la primera vez. El código es abierto: cualquiera puede revisarlo en GitHub. No necesita permisos de administrador y se actualiza sola.</div>
 
   <footer>FollowLog es un proyecto personal e independiente, no afiliado a Instagram ni a Meta. Instagram es una marca de Meta.<br>
-    <a href="https://github.com/${REPO}" target="_blank" rel="noopener">github.com/${REPO}</a></footer>
+    ${DESCARGAS_ACTIVAS ? `<a href="https://github.com/${REPO}" target="_blank" rel="noopener">github.com/${REPO}</a>` : `<span>github.com/${REPO}</span>`}</footer>
 </div>
 <script>
 const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
