@@ -19,6 +19,13 @@ const DESCARGAS_ACTIVAS = true;
 // (desde Cloudflare, sin token, a menudo supera el limite de 60 por hora). Al publicar una version nueva, actualizarla.
 const FALLBACK_RELEASES = [
  {
+  "version": "1.1.6",
+  "date": "2026-12-12T17:56:12Z",
+  "notes": [
+   "Nuevo: ahora puedes apoyar FollowLog con una donación por Mercado Pago (Yape o tarjeta)"
+  ]
+ },
+ {
   "version": "1.1.5",
   "date": "2026-12-12T03:44:05Z",
   "notes": [
