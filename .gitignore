@@ -30,3 +30,7 @@ redes/
 # Pagina de descarga: cache local de wrangler (contiene datos de la cuenta y ubicacion)
 pagina/.wrangler/
 .wrangler/
+
+# Estado actual privado (lo lee la skill /update-followlog)
+FOLLOWLOG/
+PROMPT_REEL_OFICIAL.md
