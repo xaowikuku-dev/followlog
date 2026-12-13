@@ -73,8 +73,9 @@ body.tut-on .user .more{opacity:1}          /* en el tutorial los ⋯ se ven sie
 .tut-btn .cd{display:inline-block;min-width:16px;margin-left:6px;font-variant-numeric:tabular-nums;opacity:.85}
 .tut-btn .ring{display:inline-block;width:14px;height:14px;margin-left:8px;vertical-align:-2px;border-radius:50%;
   background:conic-gradient(rgba(255,255,255,.85) var(--p,0%), rgba(255,255,255,.18) 0)}
-.tut-banner{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:20px;font-size:12px;color:#e9d27a;
+.tut-banner{position:fixed;top:18px;transition:top .35s ease;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:20px;font-size:12px;color:#e9d27a;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tut-banner.low{top:66px}  /* bajo la barra de pestanas si tapa el objetivo */
 
 /* tarjeta de bienvenida y despedida (centrada, de cristal) */
 .tut-card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.94);opacity:0;width:min(470px, calc(100vw - 40px));

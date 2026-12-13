@@ -333,6 +333,14 @@
 
   let stepIdx = 0, phaseIdx = 0, token = 0, follow = null, countdown = null;
 
+  // la etiqueta de simulacion baja si tapa la zona iluminada, y vuelve arriba en las demas fases
+  function placeBanner(r){
+    const b = document.querySelector('.tut-banner'); if (!b) return;
+    const w = b.offsetWidth, h = b.offsetHeight, x = (innerWidth - w) / 2, y = 18, m = 6;
+    const hit = r && r.x < x + w + m && r.x + r.w > x - m && r.y < y + h + m && r.y + r.h > y - m;
+    b.classList.toggle('low', !!hit);
+  }
+
   async function showPhase(si, pi){
     const my = ++token, step = STEPS[si], ph = step.phases[pi];
     stepIdx = si; phaseIdx = pi;
@@ -344,7 +352,7 @@
     if (!els){ advance(); return; }                     // si algo no esta, se salta la fase en vez de bloquear
     if (scrollIntoViewIfNeeded(els[0])) await sleep(450);
     const {r, round} = holeFor(els, ph.pad ?? PAD);
-    setHole(r, round);
+    setHole(r, round); placeBanner(r);
     spot.classList.toggle('click', !!ph.click);
     await sleep(380);
     if (my !== token) return;
@@ -381,7 +389,7 @@
       if (!cur.length) return;
       const n = holeFor(cur, ph.pad ?? PAD);
       if (Math.abs(n.r.x - hole.x) + Math.abs(n.r.y - hole.y) + Math.abs(n.r.w - hole.w) + Math.abs(n.r.h - hole.h) > 3){
-        setHole(n.r, n.round); placeText(false);
+        setHole(n.r, n.round); placeText(false); placeBanner(n.r);
       }
     }, 250);
 

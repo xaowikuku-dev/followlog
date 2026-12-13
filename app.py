@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.7"
+APP_VERSION = "1.1.8"
 UPDATE_REPO = "xaowikuku-dev/followlog"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
@@ -66,6 +66,11 @@ TRACK_LIMIT = 1500   # maximo de personas por track; una lista mas grande se lee
 WARN_FROM = 1000     # a partir de aqui, aviso fuerte antes de empezar
 X_CAP = 3000         # por seguridad, no se leen listas de otra persona de mas de 3.000 personas
 AUTO_ORIGIN = "Track automático"
+# dejar de seguir en lote (lo unico que cambia tu cuenta): despacio y con tope diario
+UNFOLLOW_DAY_CAP = 100      # maximo en 24 horas
+UNFOLLOW_BATCH = (10, 15)   # personas por tanda
+UNFOLLOW_GAP = (8, 15)      # segundos entre una persona y la siguiente
+UNFOLLOW_REST = (30, 90)    # segundos de descanso entre tandas
 IG_APP_ID = "936619743392459"  # id publico que usa la web de Instagram
 PAGE_SIZE = 50
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -619,6 +624,11 @@ def build_state():
     rel = None
     if g_loaded and f_loaded:
         rel = relations(current, following)
+        unf = load_unfollowed()
+        g_date = g_loaded[-1][0]["fecha"]
+        if unf:
+            rel["notBack"] = [g for g in rel["notBack"] if not (g.get("id") in unf and unf[g["id"]]["t"] > g_date)
+                              and not any(v["u"] == g["u"] and v["t"] > g_date for v in unf.values())]
         rel.update({"followersDate": f_loaded[-1][0]["fecha"], "followingDate": g_loaded[-1][0]["fecha"],
                     "following": len(following)})
 
@@ -651,7 +661,9 @@ def build_state():
             "followingDiffs": list(reversed(g_diffs)), "relations": rel,
             "trackEstimate": estimate_track(len(current), len(following)) if current else None,
             "trackOptions": track_options(*_option_counts(current, following), tgt),
-            "trackLimit": TRACK_LIMIT, "xCap": X_CAP, "reminder": reminder_on(),
+            "trackLimit": TRACK_LIMIT, "xCap": X_CAP,
+            "unfollow": {"left": unfollow_left(), "cap": UNFOLLOW_DAY_CAP, "batch": list(UNFOLLOW_BATCH),
+                         "gap": list(UNFOLLOW_GAP), "rest": list(UNFOLLOW_REST)}, "reminder": reminder_on(),
             "target": tgt,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
             "photos": photos, "nextAuto": next_auto, "cooldownDays": cfg0.get("lastCooldownDays") or COOLDOWN_DAYS,
@@ -660,6 +672,35 @@ def build_state():
             "tutorialDone": bool(cfg.get("tutorialDone")), "ui": cfg.get("ui") or {},
             "fit": cfg.get("fit") or 1, "baseSize": list(WINDOW_SIZE),
             "dataDir": DATA_DIR}
+
+
+def unfollowed_path():
+    return os.path.join(DATA_DIR, "dejados.json")
+
+
+def load_unfollowed():
+    """{id: {"u": @, "t": fecha}} de a quien dejaste de seguir desde FollowLog."""
+    try:
+        with open(unfollowed_path(), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_unfollowed(p):
+    d = load_unfollowed()
+    d[p["id"]] = {"u": p["u"], "t": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(unfollowed_path(), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+
+
+def unfollow_left():
+    """Cuantas personas se pueden dejar de seguir todavia en las ultimas 24 horas."""
+    since = (datetime.now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    used = sum(1 for v in load_unfollowed().values() if v.get("t", "") > since)
+    return max(0, UNFOLLOW_DAY_CAP - used)
 
 
 def _progress_path(part):
@@ -944,11 +985,12 @@ class InstagramSession:
         return None
 
     # ---- peticiones (las hace la propia pagina de Instagram, con tu sesion)
-    def _get(self, url):
-        """Peticion con reintentos: si la pagina cambio o se recargo, vuelve a la portada y repite."""
+    def _get(self, url, post=None):
+        """Peticion con reintentos: si la pagina cambio o se recargo, vuelve a la portada y repite.
+        post: campos del formulario para una peticion POST (solo para dejar de seguir)."""
         for attempt in range(3):
             try:
-                return self._get_once(url)
+                return self._get_once(url, post)
             except _PageLost as e:
                 log(f"Página de Instagram no disponible ({e}); reintento {attempt + 1}")
                 if self.closed:
@@ -956,19 +998,22 @@ class InstagramSession:
                 self._go("https://www.instagram.com/")
         raise TrackError("No pude comunicarme con la página de Instagram. Vuelve a intentarlo.")
 
-    def _get_once(self, url):
+    def _get_once(self, url, post=None):
         key = uuid.uuid4().hex
         # mismas cabeceras que manda la web de Instagram al abrir tus listas
         js = """
             window.__igr = window.__igr || {}; window.__igr['%(k)s'] = null;
             var ck = (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
             var claim = ''; try { claim = sessionStorage.getItem('www-claim-v2') || '0'; } catch (e) { claim = '0'; }
-            fetch(%(u)s, {credentials: 'include', headers: {
-                'X-IG-App-ID': '%(app)s', 'X-ASBD-ID': '129477', 'X-IG-WWW-Claim': claim,
-                'X-CSRFToken': ck, 'X-Requested-With': 'XMLHttpRequest', 'Accept': '*/*'}})
+            var hd = {'X-IG-App-ID': '%(app)s', 'X-ASBD-ID': '129477', 'X-IG-WWW-Claim': claim,
+                'X-CSRFToken': ck, 'X-Requested-With': 'XMLHttpRequest', 'Accept': '*/*'};
+            var post = %(p)s, opt = {credentials: 'include', headers: hd};
+            if (post) { opt.method = 'POST'; hd['Content-Type'] = 'application/x-www-form-urlencoded';
+                        opt.body = new URLSearchParams(post).toString(); }
+            fetch(%(u)s, opt)
               .then(r => r.text().then(t => { window.__igr['%(k)s'] = {s: r.status, t: t}; }))
               .catch(e => { window.__igr['%(k)s'] = {s: 0, t: String(e)}; });
-            1""" % {"k": key, "u": json.dumps(url), "app": IG_APP_ID}
+            1""" % {"k": key, "u": json.dumps(url), "app": IG_APP_ID, "p": json.dumps(post)}
         try:
             self.win.evaluate_js(js)
         except Exception as e:  # noqa: BLE001
@@ -1001,6 +1046,9 @@ class InstagramSession:
         msg = str(data.get("message", "")).lower()
         if status == 429 or "wait a few minutes" in msg:
             raise TrackError("Instagram pidió esperar un rato. No se gastó el cooldown; prueba más tarde.")
+        if data.get("spam") or "feedback_required" in msg or "try again later" in msg:
+            raise TrackError("Instagram limitó esta acción por ahora. FollowLog se detuvo para cuidar tu cuenta: "
+                             "espera al menos un día antes de volver a intentarlo.")
         if "checkpoint" in msg or "challenge" in msg:
             raise TrackError("Instagram quiere verificar tu cuenta. Ábrela en la app o web de Instagram, "
                              "confirma que eres tú y vuelve a intentarlo.")
@@ -1135,7 +1183,16 @@ class InstagramSession:
     # ---- flujo completo
     def run(self, mode="all", parts=None):
         """mode='all': seguidores + seguidos. mode='following': solo seguidos."""
-        self.push("status", {"text": "Abriendo Instagram…"})
+        uid = self._open_session()
+        log(f"Sesión de la cuenta con ID {uid} (modo {mode})")
+        return self._run_lists(uid, mode, parts)
+
+    def _open_session(self, status=None):
+        """Abre Instagram (oculto) y espera a que haya sesion; si no la hay, muestra la ventana para iniciarla.
+        Devuelve el ID de la cuenta."""
+        status = status or (lambda text, login=False: self.push("status", {"text": text, "login": login} if login
+                                                                  else {"text": text}))
+        status("Abriendo Instagram…")
         self._ensure_window()
         t0 = time.time()
         if not self.loaded.wait(45):
@@ -1154,7 +1211,7 @@ class InstagramSession:
             # sin navegar: la portada de Instagram ya muestra el formulario cuando no hay sesion
             self.win.show()
             log("Ventana de inicio de sesión mostrada")
-            self.push("status", {"text": "Inicia sesión en la ventana de Instagram…", "login": True})
+            status("Inicia sesión en la ventana de Instagram…", True)
             limit = time.time() + 600
             while not uid:
                 if self.closed:
@@ -1163,11 +1220,13 @@ class InstagramSession:
                     raise TrackError("Pasaron 10 minutos sin iniciar sesión. Vuelve a pulsar Track.")
                 time.sleep(1.5)
                 uid = self._user_id()
-            self.push("status", {"text": "Sesión iniciada ✓"})
+            status("Sesión iniciada ✓")
             time.sleep(5)  # deja que Instagram termine de redirigir
 
         self.win.hide()
-        log(f"Sesión de la cuenta con ID {uid} (modo {mode})")
+        return uid
+
+    def _run_lists(self, uid, mode, parts):
         parts = set(parts or ("own_f", "own_g") if mode == "all" else {"own_g"})
         tgt = target_cfg() if parts & {"x_f", "x_g"} else None
         if parts & {"x_f", "x_g"} and not tgt:
@@ -1277,6 +1336,72 @@ class InstagramSession:
         tprof["pic"] = key
         return info
 
+    # ---- dejar de seguir en lote (la unica accion que cambia tu cuenta)
+    def _wait(self, seconds, cancel):
+        """Pausa que se corta al cancelar (devuelve True) o falla si se cierra la ventana."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if cancel.is_set():
+                return True
+            if self.closed:
+                raise TrackError("Se cerró la ventana de Instagram.")
+            time.sleep(min(0.5, end - time.time()))
+        return cancel.is_set()
+
+    def unfollow(self, people, cancel, allow_verified=False):
+        """Deja de seguir a `people` de uno en uno, despacio: tandas de 10-15 con descansos de 30-90 s.
+        Antes de cada una comprueba su perfil: si ya te sigue, si ya no la sigues o si es verificada
+        (y no lo permitiste), se salta. Para al primer aviso de Instagram. Devuelve (hechos, saltados)."""
+        def st(text, login=False):
+            self.push("unf", {"text": text, "login": login})
+        self._unf_done = []
+        uid = self._open_session(st)
+        log(f"Dejar de seguir: {len(people)} personas (cuenta {uid})")
+        done, skipped = [], []
+        self._unf_done = done   # para saber cuantos se hicieron si algo falla a mitad
+        left = random.randint(*UNFOLLOW_BATCH)
+        for i, p in enumerate(people):
+            if i:
+                if left <= 0:
+                    rest = random.uniform(*UNFOLLOW_REST)
+                    self.push("unf", {"done": len(done), "total": len(people), "rest": round(rest)})
+                    if self._wait(rest, cancel):
+                        break
+                    left = random.randint(*UNFOLLOW_BATCH)
+                elif self._wait(random.uniform(*UNFOLLOW_GAP), cancel):
+                    break
+            if cancel.is_set():
+                break
+            try:
+                data = self._get(f"https://www.instagram.com/api/v1/users/web_profile_info/?username={p['u']}")
+            except TrackError as e:
+                if "código 404" in str(e) or "inesperado" in str(e):   # cuenta borrada o cambio de @
+                    skipped.append(p)
+                    continue
+                raise
+            u = ((data or {}).get("data") or {}).get("user") or {}
+            why = ("no encontrada" if not u.get("id") else
+                   "ya no la sigues" if not u.get("followed_by_viewer") else
+                   "ahora te sigue" if u.get("follows_viewer") else
+                   "verificada" if u.get("is_verified") and not allow_verified else "")
+            if why or (p.get("id") and str(u.get("id")) != p["id"]):
+                log(f"Saltado @{p['u']}: {why or 'otro ID'}")
+                skipped.append(p)
+                self.push("unf", {"done": len(done), "total": len(people), "skip": p["u"]})
+                continue
+            self._wait(random.uniform(2, 4), cancel)   # como una persona que mira el perfil antes de pulsar
+            fid = str(u["id"])
+            res = self._get(f"https://www.instagram.com/api/v1/friendships/destroy/{fid}/", post={"user_id": fid})
+            if res.get("status") != "ok":
+                raise TrackError("Instagram no confirmó el cambio. Se detuvo por seguridad; inténtalo más tarde.")
+            p = dict(p, id=fid)
+            save_unfollowed(p)
+            done.append(p)
+            left -= 1
+            self.push("unf", {"done": len(done), "total": len(people), "u": p["u"]})
+        log(f"Dejar de seguir: {len(done)} hechos, {len(skipped)} saltados" + (" (cancelado)" if cancel.is_set() else ""))
+        return done, skipped
+
     def logout(self):
         if self.win is None or self.closed:
             self._ensure_window()
@@ -1313,6 +1438,7 @@ class Api:
     def __init__(self):
         self._window = None
         self._busy = False
+        self._unf = None   # threading.Event para cancelar mientras se deja de seguir
         self._ig = InstagramSession(self._push)
 
     def _push(self, kind, payload):
@@ -1326,6 +1452,8 @@ class Api:
 
     # ---- track automatico
     def track_auto(self, parts=None):
+        if self._unf:
+            return {"ok": False, "error": "Espera a que termine de dejar de seguir."}
         if self._busy:
             return {"ok": False, "error": "Ya hay un track en marcha."}
         nxt = build_state()["nextAuto"]
@@ -1342,6 +1470,8 @@ class Api:
 
     def track_following(self):
         """Lectura unica de a quien sigues, para quien todavia no tiene ese dato."""
+        if self._unf:
+            return {"ok": False, "error": "Espera a que termine de dejar de seguir."}
         if self._busy:
             return {"ok": False, "error": "Ya hay un track en marcha."}
         if list_snapshots("following"):
@@ -1389,6 +1519,59 @@ class Api:
             except Exception:  # noqa: BLE001
                 pass
         self._push("done", result)
+
+    # ---- dejar de seguir en lote a quien no te sigue de vuelta
+    def unfollow_start(self, keys, allow_verified=False):
+        """keys: 'id:123' o 'u:usuario' de la lista "No te siguen de vuelta". Solo se acepta gente de esa lista."""
+        if self._busy or self._unf:
+            return {"ok": False, "error": "Ya hay algo en marcha. Espera a que termine."}
+        rel = build_state()["relations"]
+        if not rel:
+            return {"ok": False, "error": "Primero haz un track que lea a quién sigues."}
+        by_key = {}
+        for g in rel["notBack"]:
+            by_key["id:" + g["id"] if g.get("id") else "u:" + g["u"].lower()] = g
+        people = [by_key[k] for k in dict.fromkeys(keys or []) if k in by_key]
+        if not allow_verified:
+            people = [g for g in people if not g.get("v")]
+        if not people:
+            return {"ok": False, "error": "No hay nadie seleccionado."}
+        left = unfollow_left()
+        if not left:
+            return {"ok": False, "error": f"Ya llegaste al máximo de {UNFOLLOW_DAY_CAP} en 24 horas. Vuelve mañana."}
+        people = people[:left]
+        self._busy, self._unf = True, threading.Event()
+        threading.Thread(target=self._run_unfollow, args=(people, self._unf, bool(allow_verified)), daemon=True).start()
+        return {"ok": True, "total": len(people)}
+
+    def unfollow_cancel(self):
+        if self._unf:
+            self._unf.set()
+        return {"ok": True}
+
+    def _run_unfollow(self, people, cancel, allow_verified):
+        result = {"ok": False, "done": 0}
+        try:
+            done, skipped = self._ig.unfollow(people, cancel, allow_verified)
+            result = {"ok": True, "done": len(done), "skipped": len(skipped), "total": len(people),
+                      "cancelled": cancel.is_set()}
+        except TrackError as e:
+            result = {"ok": False, "error": str(e)}
+            log(f"ERROR al dejar de seguir: {e}")
+        except Exception as e:  # noqa: BLE001
+            result = {"ok": False, "error": f"Error inesperado: {e}"}
+            log(f"ERROR inesperado al dejar de seguir: {e}\n{traceback.format_exc()}")
+        finally:
+            self._busy, self._unf = False, None
+            try:
+                if self._ig.win and not self._ig.closed:
+                    self._ig.win.hide()
+            except Exception:  # noqa: BLE001
+                pass
+        if not result["ok"]:
+            result["done"] = len(getattr(self._ig, "_unf_done", []) or [])
+        result["state"] = build_state()
+        self._push("unfDone", result)
 
     # ---- seguir a una persona (@X)
     def get_target(self):
@@ -1586,7 +1769,7 @@ class Api:
             return res
         try:
             req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest",
-                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "IGTracker"})
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "FollowLog"})
             with urllib.request.urlopen(req, timeout=6) as r:
                 rel = json.load(r)
         except Exception as e:  # noqa: BLE001  (sin internet, limite de GitHub...)
@@ -1611,7 +1794,7 @@ class Api:
             return {"ok": False, "releases": []}
         try:
             req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=30",
-                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "IGTracker"})
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "FollowLog"})
             with urllib.request.urlopen(req, timeout=6) as r:
                 rels = json.load(r)
         except Exception as e:  # noqa: BLE001
@@ -1652,7 +1835,7 @@ class Api:
         dest = os.path.join(tempfile.gettempdir(), f"FollowLog-Setup-{info['version']}.exe")
         try:
             h, got, last = hashlib.sha256(), 0, 0
-            req = urllib.request.Request(info["url"], headers={"User-Agent": "IGTracker"})
+            req = urllib.request.Request(info["url"], headers={"User-Agent": "FollowLog"})
             with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as fh:
                 total = int(r.headers.get("Content-Length") or info.get("size") or 0)
                 while True:

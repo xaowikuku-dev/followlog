@@ -363,6 +363,33 @@
   .seg button.on{color:var(--txt)}
   .seg em{font-style:normal;color:var(--mut);margin-left:6px;font-weight:500}
   .rexp{color:var(--mut);font-size:13px;margin:-6px 0 14px}
+  /* ---- dejar de seguir en lote ---- */
+  .dialog.unf{width:600px;text-align:left}
+  .dialog.unf h3{text-align:center}
+  .unf .uwarn{margin:12px 0 10px;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;color:var(--txt);
+    background:color-mix(in srgb, var(--bad) 10%, var(--panel2));border:1px solid color-mix(in srgb, var(--bad) 35%, var(--line2))}
+  .unf .ubar{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .unf .ubar .search{flex:1;min-width:0}
+  .unf .ubar label.sw{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut);white-space:nowrap;cursor:pointer}
+  .unf .ulist{max-height:300px;overflow:auto;border:1px solid var(--line2);border-radius:12px;background:var(--panel2)}
+  .unf .urow{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+  .unf .urow:last-child{border-bottom:0}
+  .unf .urow.off{opacity:.45;cursor:not-allowed}
+  .unf .urow .av{width:30px;height:30px;font-size:12px;flex:none}
+  .unf .urow .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .unf .urow .tx span{color:var(--mut);margin-left:6px}
+  .unf .urow .vf,.unf .urow .star{width:14px;height:14px;vertical-align:-2px;margin-left:3px}
+  .unf .urow small{color:var(--mut);font-size:11.5px;white-space:nowrap}
+  .unf input[type=checkbox]{width:16px;height:16px;accent-color:var(--main-hi);flex:none;cursor:pointer}
+  .unf .usum{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:12.5px;color:var(--mut)}
+  .unf .usum b{color:var(--txt)}
+  .ufbox{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:14px 16px}
+  .ufbox[hidden]{display:none}
+  .ufbox .ut{flex:1;min-width:0}
+  .ufbox .ut b{display:block;font-size:14px}
+  .ufbox .ut small{color:var(--mut);font-size:12.5px}
+  .ufbox .bar{height:6px;border-radius:6px;background:var(--panel2);overflow:hidden;margin-top:8px}
+  .ufbox .bar i{display:block;height:100%;width:0;background:var(--main-hi);border-radius:6px;transition:width .4s}
 
   /* ---------- cambios ---------- */
   .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -581,10 +608,15 @@
           <button data-k="mutual">Mutuos<em id="segMutual"></em></button>
         </div>
         <p class="rexp" id="rExp"></p>
+        <div class="card ufbox" id="ufBox" hidden>
+          <div class="ut"><b id="ufTitle">Dejando de seguir…</b><small id="ufText"></small><div class="bar"><i id="ufBar"></i></div></div>
+          <button class="btn ghost" id="ufCancel">Detener</button>
+        </div>
         <div class="tools">
           <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="rq" placeholder="Buscar por @ o nombre…"></label>
           <span class="count" id="rCount"></span>
+          <button class="btn ghost" id="ufBtn" hidden>Dejar de seguir…</button>
           <button class="btn ghost" data-export="rel">Exportar</button>
         </div>
         <div class="chips" id="rChips"></div>
@@ -1197,6 +1229,7 @@ function setStatus(title, sub){
   const rs = $('#rStatus'); if(rs) rs.textContent = title;
 }
 window.onTrackEvent = (kind, p)=>{
+  if(kind === 'unf' || kind === 'unfDone') return onUnfollowEvent(kind, p);
   const slow = ()=> tr('Va despacio a propósito para cuidar tu cuenta. {e} No cierres la app.', {e: etaNote(trackEta || state.trackEstimate) || tr('Puede tardar varios minutos.')});
   if(kind==='eta'){ trackEta = p; $('#hSub').textContent = slow(); }
   if(kind==='status') setStatus(p.text, p.login ? 'Usa la ventana de Instagram que se acaba de abrir. La app no ve tu contraseña.' : slow());
@@ -1392,10 +1425,119 @@ function renderRelations(keep=false){
   const all = rel[rKind];
   const list = pinnedFirst(all.filter(f=>(f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q)) && passFilter(f, rFilter)));
   $('#rCount').textContent = `${num(list.length)} de ${num(all.length)}`;
+  $('#ufBtn').hidden = rKind !== 'notBack' || !all.length || unfRunning;
   rLazy.set(list, (f,dl)=>userCard(f, '', dl, rKind==='fans'),
     q ? `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`
       : rFilter !== 'all' ? filterEmpty(rFilter)
       : `<div class="empty" style="grid-column:1/-1"><div class="e">✨</div>Nadie en esta lista.</div>`, keep);
+}
+/* ---------- dejar de seguir en lote a quien no te sigue de vuelta ----------
+   Es lo unico de FollowLog que cambia la cuenta: lista con casillas, verificados fuera por defecto,
+   fijados y etiquetados fuera de "Seleccionar todos", tope de 24 h y aviso antes de empezar. */
+let unfRunning = false;
+function unfMinutes(n){
+  const u = state.unfollow || {gap:[8,15], rest:[30,90], batch:[10,15]};
+  const avg = a => (a[0] + a[1]) / 2;
+  const secs = n * (avg(u.gap) + 5) + Math.floor(Math.max(0, n - 1) / avg(u.batch)) * avg(u.rest);
+  return Math.max(1, Math.round(secs / 60));
+}
+function openUnfollow(){
+  const rel = state.relations; if(!rel) return;
+  const u = state.unfollow || {left: 100, cap: 100};
+  const all = pinnedFirst(rel.notBack.slice());
+  const sel = new Set();
+  let withVerif = false, q = '';
+  const prot = f => { const {pinned, cat} = labelOf(f); return pinned || !!cat; };
+  const usable = f => withVerif || !f.v;
+  const d = showDialog(`<h3>Dejar de seguir a quien no te sigue</h3>
+    <div class="uwarn">${tr('<b>Es lo único de FollowLog que cambia tu cuenta.</b> Instagram limita cuánta gente dejas de seguir y, si vas rápido, puede bloquear la acción unos días. Por eso va despacio (tandas de 10–15 con descansos) y como máximo {#c} cada 24 horas. Antes de cada una se comprueba su perfil: si ahora te sigue, se salta.', {c: num(u.cap)})}</div>
+    <div class="ubar">
+      <input type="checkbox" id="uAll" title="Seleccionar todos"><label for="uAll" style="font-size:13px;cursor:pointer">Seleccionar todos</label>
+      <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="uq" placeholder="Buscar por @ o nombre…"></label>
+      <label class="sw"><button class="switch" id="uVer" aria-label="Incluir verificados"></button>Incluir verificados</label>
+    </div>
+    <div class="ulist" id="uList"></div>
+    <div class="usum"><span id="uSum"></span><span id="uEta"></span></div>
+    <p style="font-size:12px;margin-top:6px">Las cuentas verificadas quedan fuera salvo que las incluyas. «Seleccionar todos» no marca a tus fijados ni a quien tiene etiqueta (puedes marcarlos a mano).</p>
+    <div class="acts"><button class="btn ghost" data-a="no">Cancelar</button><button class="btn" data-a="go" disabled>Continuar</button></div>`,
+    {Escape: closeDialog});
+  d.classList.add('unf');
+  const listEl = d.querySelector('#uList');
+  const shown = () => all.filter(f => !q || f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q));
+  const draw = () => {
+    for(const k of [...sel]){ const f = all.find(x => keyOf(x) === k); if(!f || !usable(f)) sel.delete(k); }
+    const list = shown();
+    listEl.innerHTML = list.length ? list.map(f => {
+      const k = keyOf(f), off = !usable(f), {pinned, cat} = labelOf(f);
+      return `<div class="urow${off ? ' off' : ''}" data-k="${esc(k)}"><input type="checkbox"${sel.has(k) ? ' checked' : ''}${off ? ' disabled' : ''}>
+        ${avatar(f)}<div class="tx cap-hide" data-noi18n><b>${esc(f.name || '@' + f.u)}</b>${f.v ? VERIF : ''}${pinned ? STAR : ''}${f.name ? `<span>@${esc(f.u)}</span>` : ''}</div>
+        ${cat ? `<small>${esc(cat.name)}</small>` : ''}</div>`;
+    }).join('') : `<p style="padding:14px;text-align:center">${tr('Nadie coincide con "{q}".', {q: esc(q)})}</p>`;
+    const n = sel.size;
+    d.querySelector('#uSum').innerHTML = tr('<b>{#n}</b> seleccionadas · hoy puedes hasta {#l}', {n: num(n), l: num(u.left)});
+    d.querySelector('#uEta').textContent = n ? tr('Tardará unos {#m} min', {m: unfMinutes(Math.min(n, u.left))}) : '';
+    const elig = all.filter(f => usable(f) && !prot(f));
+    d.querySelector('#uAll').checked = elig.length > 0 && elig.slice(0, u.left).every(f => sel.has(keyOf(f)));
+    const go = d.querySelector('[data-a=go]'); go.disabled = !n || !u.left;
+  };
+  listEl.onclick = e => {
+    const r = e.target.closest('.urow'); if(!r || r.classList.contains('off')) return;
+    const k = r.dataset.k;
+    if(sel.has(k)) sel.delete(k);
+    else if(sel.size >= u.left){ toast(tr('Hoy solo puedes dejar de seguir a {#n} más.', {n: num(u.left)})); return; }
+    else sel.add(k);
+    draw();
+  };
+  d.querySelector('#uAll').onchange = e => {
+    if(e.target.checked){ sel.clear(); all.filter(f => usable(f) && !prot(f)).slice(0, u.left).forEach(f => sel.add(keyOf(f))); }
+    else sel.clear();
+    draw();
+  };
+  d.querySelector('#uVer').onclick = e => { withVerif = !withVerif; e.currentTarget.classList.toggle('on', withVerif); draw(); };
+  let qt; d.querySelector('#uq').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim().toLowerCase().replace(/^@/, ''); draw(); }, 150); };
+  d.querySelector('[data-a=no]').onclick = closeDialog;
+  d.querySelector('[data-a=go]').onclick = () => confirmUnfollow([...sel], withVerif);
+  if(!u.left) toast(tr('Ya llegaste al máximo de {#c} en 24 horas. Vuelve mañana.', {c: num(u.cap)}));
+  draw();
+}
+function confirmUnfollow(keys, withVerif){
+  const n = keys.length;
+  const d = showDialog(`<h3>${tr('¿Dejar de seguir a {#n} personas?', {n: num(n)})}</h3>
+    <p style="margin-top:8px">${tr('Se hará despacio, en unos {#m} min, con la sesión de Instagram de esta app. Puedes detenerlo cuando quieras.', {m: unfMinutes(n)})}</p>
+    <p style="margin-top:8px">FollowLog no puede deshacerlo: para volver a seguir a alguien tendrás que hacerlo tú en Instagram.</p>
+    <div class="acts"><button class="btn ghost" data-a="no">Volver</button><button class="btn" data-a="go">Sí, empezar</button></div>`,
+    {Escape: openUnfollow});
+  d.querySelector('[data-a=no]').onclick = openUnfollow;
+  d.querySelector('[data-a=go]').onclick = async () => {
+    const r = await pywebview.api.unfollow_start(keys, withVerif);
+    if(!r.ok){ toast(r.error, true); return; }
+    closeDialog();
+    unfRunning = true;
+    $('#ufBox').hidden = false; $('#ufBtn').hidden = true; $('#ufCancel').disabled = false;
+    $('#ufTitle').textContent = 'Dejando de seguir…';
+    $('#ufText').textContent = tr('{#a} de {#b}', {a: '0', b: num(r.total)}); $('#ufBar').style.width = '0%';
+  };
+}
+$('#ufBtn').onclick = openUnfollow;
+$('#ufCancel').onclick = () => { pywebview.api.unfollow_cancel(); $('#ufCancel').disabled = true; $('#ufText').textContent = 'Deteniendo…'; };
+function onUnfollowEvent(kind, p){
+  if(kind === 'unf'){
+    $('#ufBox').hidden = false;
+    if(p.text){ $('#ufText').textContent = p.login ? 'Inicia sesión en la ventana de Instagram que se acaba de abrir.' : p.text; return; }
+    $('#ufBar').style.width = (100 * p.done / Math.max(1, p.total)).toFixed(1) + '%';
+    const base = tr('{#a} de {#b}', {a: num(p.done), b: num(p.total)});
+    $('#ufText').textContent = p.rest ? base + ' · ' + tr('Descanso de {#s} s para no ir rápido', {s: p.rest})
+      : p.skip ? base + ' · ' + tr('Saltado @{u}', {u: p.skip}) : p.u ? base + ' · @' + p.u : base;
+  }
+  if(kind === 'unfDone'){
+    unfRunning = false; $('#ufBox').hidden = true;
+    if(p.state) applyState(p.state);
+    if(!p.ok){ toast(p.done ? tr('{e} (antes de parar: {#n} dejados de seguir)', {e: tr(p.error), n: num(p.done)}) : p.error, true, true); return; }
+    let m = p.cancelled ? tr('Detenido: dejaste de seguir a {#n}', {n: num(p.done)}) : tr('Listo: dejaste de seguir a {#n}', {n: num(p.done)});
+    if(p.skipped) m += ' · ' + tr('{#n} saltados (te siguen, verificados o ya no los seguías)', {n: num(p.skipped)});
+    toast(m);
+  }
 }
 /* pastilla de cristal del selector de Relaciones: se desliza y se estira igual que la de las pestañas */
 function moveSegPill(squish=false){
@@ -1743,7 +1885,7 @@ const SUPPORT = { donate: 'https://link.mercadopago.com.pe/followlog' };
 $('#supportBtn').onclick = ()=>{
   const d = showDialog(`<div class="heart"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.4-9.1C1.3 8.2 3.2 4.8 6.6 4.8c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.4 0 5.3 3.4 4 6.6-1.9 4.5-9.4 9.1-9.4 9.1z"/></svg></div>
     <h3>Apoya FollowLog</h3>
-    <p>FollowLog es gratis y lo hace una sola persona. Si te resulta útil, puedes ayudar a que siga mejorando.</p>
+    <p>FollowLog es gratis. Si te resulta útil, puedes ayudar a que siga mejorando.</p>
     <div class="sup-list">
       <button class="sup" data-a="don"><span class="st"><b>Donar con Mercado Pago</b><small>Yape o tarjeta · el monto lo eliges tú</small></span><span class="mpl"><img src="marcas/mercadopago.svg" alt="Mercado Pago"></span></button>
     </div>
