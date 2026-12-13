@@ -18,6 +18,16 @@ const DESCARGAS_ACTIVAS = true;
 // Copia del historial de versiones (sacada de GitHub el 12 dic 2026). Se muestra cuando GitHub rechaza la consulta
 // (desde Cloudflare, sin token, a menudo supera el limite de 60 por hora). Al publicar una version nueva, actualizarla.
 const FALLBACK_RELEASES = [
+{
+ "version": "1.1.8",
+ "date": "2026-12-13T01:30:46Z",
+ "notes": [
+  "Nuevo: en Relaciones → «No te siguen de vuelta», botón «Dejar de seguir…» para dejar de seguir en lote. Eliges con casillas (o «Seleccionar todos»), las cuentas verificadas quedan fuera salvo que las incluyas, y tus fijados y etiquetados no se marcan solos.",
+  "Va despacio para cuidar tu cuenta: tandas de 10–15 con descansos, como máximo 100 cada 24 horas, con progreso y botón para detener. Si alguien ahora te sigue, se salta.",
+  "Arreglado: en el tutorial, la etiqueta de simulación ya no tapa los botones de arriba.",
+  "Texto de Apoyar más corto."
+ ]
+},
  {
   "version": "1.1.7",
   "date": "2026-12-12T18:01:03Z",
