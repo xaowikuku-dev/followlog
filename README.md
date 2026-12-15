@@ -5,6 +5,16 @@
 
 App de escritorio para Windows (antes llamada IG Tracker) que lleva el control de tus seguidores de Instagram: quién te siguió, quién se fue, a quién sigues, quién no te sigue de vuelta y quién cambió de @.
 
+## Capturas
+
+*Datos de ejemplo (cuenta inventada).*
+
+| Track | Seguidores |
+|---|---|
+| <img src="capturas/track.png" alt="Pestaña Track con el gráfico de seguidores"> | <img src="capturas/followers.png" alt="Pestaña Seguidores"> |
+| **Relaciones** | **Cambios** |
+| <img src="capturas/relations.png" alt="Pestaña Relaciones: quién no te sigue de vuelta"> | <img src="capturas/changes.png" alt="Pestaña Cambios: quién te siguió y quién se fue"> |
+
 ## Requisitos
 
 - **Windows 10 u 11 de 64 bits.**
