@@ -1034,6 +1034,7 @@ function etaText(e){
 function etaNote(e){
   if(!e) return '';
   if(e.people !== undefined && e.f === undefined)
+    if(e.mins < 1440) return tr('Son {n} personas: tardará {t}. El siguiente track podrá hacerse en {m}.', {n: num(e.people), t: etaText(e), m: waitTxt(e.mins)});
     return tr(e.days === 1 ? 'Son {n} personas: tardará {t}. El siguiente track podrá hacerse en {d} día.' : 'Son {n} personas: tardará {t}. El siguiente track podrá hacerse en {d} días.', {n: num(e.people), t: etaText(e), d: e.days});
   const own = e.f || e.g ? tr('{a} seguidores y {b} seguidos', {a: num(e.f), b: num(e.g)}) : '';
   const x = e.xu ? (e.xf || e.xg ? tr('{a} seguidores y {b} seguidos de @{u}', {a: num(e.xf), b: num(e.xg), u: esc(e.xu)}) : tr('el perfil de @{u}', {u: esc(e.xu)})) : '';
@@ -1041,6 +1042,7 @@ function etaNote(e){
   return tr('Con {w} tardará {t}.', {w: what, t: etaText(e)}) + (e.hi > 3600 ? ' ' + tr('Para cuentas grandes es más rápido el .zip de Instagram.') : '');
 }
 let trackEta = null;   // estimacion del track en marcha (llega al iniciar sesion, con los numeros reales)
+const waitTxt = m => m >= 60 ? Math.round(m/60) + ' h' : m + ' min';
 function renderHero(){
   if(running) return;
   const hero = $('#hero'), btn = $('#trackBtn');
@@ -1051,13 +1053,13 @@ function renderHero(){
     const end = new Date(state.nextAuto), left = end - Date.now();
     if(left > 0){
       hero.classList.add('cool');
-      const days = state.cooldownDays || 7;
+      const days = state.cooldownDays || 7, cmins = state.cooldownMins || days*1440;
       const d = Math.floor(left/864e5), h = Math.floor(left%864e5/36e5), m = Math.ceil(left%36e5/6e4);
       btn.disabled = true;
       btn.textContent = d ? `En ${d} d ${h} h` : h ? `En ${h} h ${m} min` : `En ${m} min`;
       $('#hTitle').textContent = 'Track en cooldown';
-      $('#hSub').textContent = tr(days === 1 ? 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} día).' : 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} días).', {d: days}) + ' ' + who;
-      $('#hBar').style.width = (100 - left/(days*864e5)*100).toFixed(1)+'%';
+      $('#hSub').textContent = cmins < 1440 ? tr('Para cuidar tu cuenta, después de cada track hay que esperar un poco: unas horas si se leen pocas personas y hasta 5 días si son muchas (el último: {m}).', {m: waitTxt(cmins)}) + ' ' + who : tr(days === 1 ? 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} día).' : 'Para cuidar tu cuenta, después de cada track hay que esperar entre 1 y 5 días según cuántas personas se leyeron (el último: {d} días).', {d: days}) + ' ' + who;
+      $('#hBar').style.width = (100 - left/(cmins*6e4)*100).toFixed(1)+'%';
       renderTargetSetup();
       return;
     }
@@ -1090,7 +1092,7 @@ function openTrackMenu(){
     const time = o.unknown ? 'Se calculará al empezar' : (o.people ? `${num(o.people)} personas · ${etaText(o)}` : 'Aún no hay datos para calcularlo');
     const part = o.disabled || o.unknown ? '' : o.resumed ? `<span class="part">Por partes: sigue donde se quedó (${num(o.resumed)} ya leídas)</span>`
       : o.chunks > 1 ? `<span class="part">Por partes: ${num(state.trackLimit || 1500)} en este track y el resto en ${o.chunks - 1} ${o.chunks - 1 === 1 ? 'track más' : 'tracks más'}</span>` : '';
-    const days = o.unknown ? '' : `<span class="dd d${o.days}">Siguiente en ${o.days} ${o.days===1?'día':'días'}</span>`;
+    const days = o.unknown ? '' : `<span class="dd d${o.mins < 1440 ? 1 : o.days}">Siguiente en ${o.mins < 1440 ? waitTxt(o.mins) : o.days + ' ' + (o.days===1?'día':'días')}</span>`;
     return `<button class="topt${o.key===trackPick?' on':''}" data-k="${o.key}"${o.disabled?' disabled':''}>
       <span class="r"></span><span class="tx"><b>${esc(o.label)}</b><small>${o.disabled ? esc(o.disabled) : time}</small>${part}</span>${o.disabled ? '' : days}</button>`;
   };
@@ -1115,7 +1117,7 @@ function riskWarning(o){
     <ul>
       <li>${tr('Leer tantas personas de golpe es lo que más puede hacer que la red social <b>limite o sancione tu cuenta</b>.')}</li>
       <li>${tr('FollowLog va despacio a propósito, pero <b>no es 100 % seguro</b>: los tracks grandes pueden dejar marcas en el historial de tu cuenta.')}</li>
-      <li>${tr(o.days === 1 ? 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} día</b>.' : 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} días</b>.', {t: etaText(o), d: o.days})}</li>
+      <li>${o.mins < 1440 ? tr('Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{m}</b>.', {t: etaText(o), m: waitTxt(o.mins)}) : tr(o.days === 1 ? 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} día</b>.' : 'Tardará <b>{t}</b> y el siguiente track no podrá hacerse hasta dentro de <b>{d} días</b>.', {t: etaText(o), d: o.days})}</li>
       <li>${tr('Mientras tanto, evita abrir listas de seguidores en el móvil.')}</li>
       <li>${tr('Para tus propios datos es mejor el <b>.zip</b> de Instagram: no hace peticiones ni pide contraseña.')}</li>
     </ul>
@@ -1633,6 +1635,7 @@ function renderTargetSetup(){
   $('#tEta').innerHTML = !t ? tr('Elige a una persona para poder trackearla.')
     : !t.profile ? tr('El primer track de <b>@{u}</b> calculará cuánto tarda según sus seguidores. Puede tardar si tiene muchos.', {u: esc(t.u)})
     : all && all.disabled ? tr('Trackear todo: {x}.', {x: esc(tr(all.disabled))})
+    : all && all.mins < 1440 ? tr('Trackear todo (tus listas + @{u}): <b>{n}</b> personas, {t}. Siguiente track en <b>{m}</b>.', {u: esc(t.u), n: num(all.people), t: etaText(all), m: waitTxt(all.mins)})
     : all ? tr(all.days === 1 ? 'Trackear todo (tus listas + @{u}): <b>{n}</b> personas, {t}. Siguiente track en <b>{d} día</b>.' : 'Trackear todo (tus listas + @{u}): <b>{n}</b> personas, {t}. Siguiente track en <b>{d} días</b>.', {u: esc(t.u), n: num(all.people), t: etaText(all), d: all.days}) : '';
 }
 $('#tSave').onclick = async ()=>{

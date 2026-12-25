@@ -62,6 +62,7 @@ PER_PAGE = {"followers": 18, "following": 25}   # personas que devuelve Instagra
 PARTS = ("own_f", "own_g", "x_f", "x_g")   # mis seguidores, mis seguidos, seguidores de X, seguidos de X
 # Espera hasta el siguiente track segun cuantas personas se leyeron: (hasta N personas, dias)
 COOLDOWN_TIERS = [(250, 1), (600, 2), (1000, 3), (1300, 4), (None, 5)]
+COOLDOWN_SMALL = [(20, 60), (50, 120), (100, 300), (150, 480)]   # (personas, minutos): con pocas personas la espera es de horas, no de dias
 TRACK_LIMIT = 1500   # maximo de personas por track; una lista mas grande se lee por partes en varios tracks
 WARN_FROM = 1000     # a partir de aqui, aviso fuerte antes de empezar
 X_CAP = 3000         # por seguridad, no se leen listas de otra persona de mas de 3.000 personas
@@ -682,6 +683,7 @@ def build_state():
             "target": tgt, "targets": target_list(), "maxTargets": MAX_TARGETS,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
             "photos": photos, "nextAuto": next_auto, "cooldownDays": cfg0.get("lastCooldownDays") or COOLDOWN_DAYS,
+            "cooldownMins": cfg0.get("lastCooldownMins") or (cfg0.get("lastCooldownDays") or COOLDOWN_DAYS) * 1440,
             "account": cfg.get("account"), "logged": bool(logged), "labels": load_labels(),
             "version": APP_VERSION, "updatesConfigured": bool(UPDATE_REPO),
             "tutorialDone": bool(cfg.get("tutorialDone")), "ui": cfg.get("ui") or {},
@@ -849,7 +851,7 @@ def track_options(nf, ng, tgt):
                        f": por seguridad el máximo es {TRACK_LIMIT:,} por track. Elige una parte".replace(",", ".")
         chunks = -(-total_left // TRACK_LIMIT) if total_left else 1
         out.append({"key": key, "label": label, "parts": parts, "people": people, "lo": est["lo"], "hi": est["hi"],
-                    "days": cooldown_days(people), "unknown": any(p.startswith("x_") for p in parts) and not known,
+                    "days": cooldown_days(people), "mins": cooldown_minutes(people), "unknown": any(p.startswith("x_") for p in parts) and not known,
                     "disabled": disabled, "chunks": chunks if len(parts) == 1 else 1, "resumed": done_any,
                     "warn": people > WARN_FROM})
     return out
@@ -1493,7 +1495,7 @@ class InstagramSession:
         total = sum(n for _, n in lists)
         self._pace = track_pace(total)
         est = estimate_lists(lists)
-        est.update({"people": total, "days": cooldown_days(total)})
+        est.update({"people": total, "days": cooldown_days(total), "mins": cooldown_minutes(total)})
         self._planned = total
         log(f"Track de {', '.join(sorted(parts))}: {total} personas; estimado {est['lo'] // 60}-{-(-est['hi'] // 60)} min")
         self.push("eta", est)
@@ -1575,10 +1577,11 @@ class InstagramSession:
         if mode == "all":   # espera hasta el siguiente track, segun cuantas personas se leyeron
             read = self._read_count
             people = max(read, getattr(self, "_planned", 0))   # lo anunciado al empezar, o lo leido si fue mas
-            days = cooldown_days(people)
-            until = now + timedelta(days=days)
-            save_config(cooldownUntil=until.strftime("%Y-%m-%dT%H:%M:%S"), lastCooldownDays=days)
-            log(f"{people} personas leídas: siguiente track en {days} día(s)")
+            mins = cooldown_minutes(people)
+            until = now + timedelta(minutes=mins)
+            save_config(cooldownUntil=until.strftime("%Y-%m-%dT%H:%M:%S"), lastCooldownMins=mins,
+                        lastCooldownDays=max(1, -(-mins // 1440)))
+            log(f"{people} personas leídas: siguiente track en " + (f"{mins} min" if mins < 1440 else f"{mins // 1440} día(s)"))
         return f_name, tprof
 
     def _own_lists(self, uid, want_f, want_g):
@@ -2426,6 +2429,15 @@ def track_pace(total):
     for limit, page, long_, every, between in PACE_TIERS:
         if limit is None or total <= limit:
             return {"page": page, "long": long_, "every": every, "between": between}
+
+
+def cooldown_minutes(people):
+    """Minutos de espera hasta el siguiente track: unas pocas horas si se leen pocas personas (de 1 a 8 h),
+    y desde ahi los dias de siempre (cooldown_days)."""
+    for limit, mins in COOLDOWN_SMALL:
+        if people <= limit:
+            return mins
+    return cooldown_days(people) * 1440
 
 
 def cooldown_days(people):
