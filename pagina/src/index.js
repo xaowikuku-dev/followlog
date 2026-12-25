@@ -10,6 +10,7 @@
  */
 const REPO = "xaowikuku-dev/followlog";
 const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download/FollowLog-Setup.exe`;
+const DOWNLOAD_ZIP = `https://github.com/${REPO}/releases/latest/download/FollowLog-Portable.zip`;
 const CACHE_SECONDS = 600;
 // Interruptor: false = la pagina no ofrece la descarga ni enlaza a GitHub (el boton queda gris "Descarga disponible pronto"
 // y /descargar vuelve a la pagina). Para reactivarlo: true y volver a desplegar.
@@ -18,6 +19,16 @@ const DESCARGAS_ACTIVAS = true;
 // Copia del historial de versiones (sacada de GitHub el 12 dic 2026). Se muestra cuando GitHub rechaza la consulta
 // (desde Cloudflare, sin token, a menudo supera el limite de 60 por hora). Al publicar una version nueva, actualizarla.
 const FALLBACK_RELEASES = [
+{
+ "version": "1.1.9",
+ "date": "2026-12-25T06:00:00Z",
+ "notes": [
+  "Nuevo: color de acento suave en Ajustes (gris, azul niebla, lila o menta) para botones, pestañas y gráfico.",
+  "Nuevo: puedes tener hasta 3 personas en la lista de Seguimiento (cada track lee solo a la que elijas).",
+  "Nuevo: pantallas vacías con la lupa del logo y expresiones; sección «Otros proyectos» en Ajustes con FreePresence.",
+  "Mejorado: avisos más claros cuando Instagram no deja leer un perfil, y descarga también en ZIP portable."
+ ]
+},
 {
  "version": "1.1.8",
  "date": "2026-12-13T01:30:46Z",
@@ -256,6 +267,8 @@ const PAGE = `<!DOCTYPE html>
   .btn{display:inline-flex;align-items:center;gap:10px;margin-top:28px;padding:15px 30px;border-radius:14px;background:var(--main-hi);color:#141416;font-weight:700;font-size:16px;text-decoration:none;transition:transform .15s, box-shadow .2s}
   .btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(228,228,231,.15)}
   .btn svg{width:18px;height:18px}
+  .btns{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+  .btn.alt{background:var(--panel2);color:var(--main-hi);border:1px solid var(--line2)}
   .btn.off,.btn.off:hover{background:var(--panel2);color:var(--mut);border:1px solid var(--line2);cursor:not-allowed;transform:none;box-shadow:none}
   header .gh.off,header .gh.off:hover{color:var(--mut);border-color:var(--line);opacity:.55;cursor:not-allowed}
   .meta{margin-top:12px;color:var(--mut);font-size:13px}
@@ -297,7 +310,7 @@ const PAGE = `<!DOCTYPE html>
     <h1>FollowLog</h1>
     <p class="tag">El registro de tus seguidores de Instagram: quién te siguió, quién se fue y quién cambió de @.</p>
     ${DESCARGAS_ACTIVAS
-      ? `<a class="btn" id="dl" href="${DOWNLOAD}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga la última versión</a>`
+      ? `<div class="btns"><a class="btn" id="dl" href="${DOWNLOAD}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descargar instalador para PC</a><a class="btn alt" id="dlzip" href="${DOWNLOAD_ZIP}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descargar ZIP para PC</a></div>`
       : `<span class="btn off" id="dl" aria-disabled="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Descarga disponible pronto</span>`}
     <p class="meta" id="meta">Gratis · Windows 10 y 11 (64 bits) · Pronto en celular</p>
   </section>

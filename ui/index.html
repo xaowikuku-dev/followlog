@@ -25,6 +25,10 @@
   body.reduced .chart, body.reduced .hero, body.reduced .result{animation:none !important}
   body.reduced section{transition:none}
   body.reduced nav .pill, body.reduced .seg .spill{transition-duration:.15s}
+  /* color de acento (Ajustes → Color de acento): se aplica sobre cualquier tema */
+  :root[data-accent="blue"]{--main:#8fb0d6; --main-hi:#cfe0f5}
+  :root[data-accent="lilac"]{--main:#b1a3dd; --main-hi:#e1d9f7}
+  :root[data-accent="mint"]{--main:#82c9ae; --main-hi:#d0f0e3}
   button{font-family:inherit}
 
   /* ---------- cabecera ---------- */
@@ -322,6 +326,9 @@
   .opt{padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--mut);font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s}
   .opt:hover{color:var(--txt)} .opt.on{color:var(--txt);border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}
   .sizes .opt{display:flex;align-items:baseline;gap:2px;padding:7px 12px}
+  .accents{display:flex;gap:10px;padding:6px 0 14px} .acc{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0} .acc.on{border-color:var(--txt);box-shadow:inset 0 0 0 3px var(--panel)}
+  .proj{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)} .proj img{width:42px;height:42px;border-radius:10px} .proj b{display:block} .proj small{color:var(--mut)}
+  .tchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px} .tchip{padding:6px 14px;border-radius:20px;border:1px solid var(--line2);background:var(--panel2);color:var(--txt);font-size:13px;font-weight:600;cursor:pointer} .tchip.on{border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}
   .themes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .theme{border-radius:12px;border:1px solid var(--line);padding:10px;cursor:pointer;text-align:left;font-size:12.5px;font-weight:600;color:var(--txt);transition:all .15s}
   .theme.on{border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}
@@ -346,6 +353,7 @@
   .sentinel{height:40px}
   .empty{text-align:center;padding:50px 24px;color:var(--mut)}
   .empty .e{font-size:38px;margin-bottom:10px;opacity:.8}
+  .empty .e svg{width:76px;height:76px;display:block;margin:0 auto}
   .empty .btn{margin-top:18px}
   .empty p{max-width:520px;margin:0 auto}
 
@@ -642,12 +650,13 @@
       <p class="sub">Trackea a una persona con su @: sus seguidores, a quién sigue y si cambia de foto. Necesita tu sesión de Instagram (con el .zip no se puede).</p>
       <div class="card ttip"><span class="i">i</span><div data-i18n><b>Recomendable:</b> carga tus datos por <b>.zip</b> y usa el trackeo con sesión solo para la otra persona. Así el track tarda menos y hace menos peticiones a Instagram.</div></div>
       <div class="card tsetup">
+        <div class="tchips" id="tChips" hidden></div>
         <div class="trow">
           <label class="tat"><span>@</span><input id="tIn" placeholder="usuario de la persona" autocomplete="off" spellcheck="false"></label>
-          <button class="btn" id="tSave">Elegir</button>
+          <button class="btn" id="tSave">Añadir</button>
           <button class="link" id="tClear" hidden>Quitar</button>
         </div>
-        <small class="tnote">Solo una persona a la vez, para no hacer muchas peticiones. Al pulsar Track eliges qué leer: todo, solo tus listas o solo las suyas. Por seguridad, solo se leen sus listas si tienen hasta 3.000 personas, y como máximo 1.500 personas por track (las más grandes, por partes). Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
+        <small class="tnote">Puedes tener hasta 3 personas en la lista, pero cada track lee solo a la que elijas, para no hacer muchas peticiones. Al pulsar Track eliges qué leer: todo, solo tus listas o solo las suyas. Por seguridad, solo se leen sus listas si tienen hasta 3.000 personas, y como máximo 1.500 personas por track (las más grandes, por partes). Si su perfil es privado y no la sigues, solo se guardan su foto y sus números.</small>
         <div class="tgo"><p id="tEta"></p><button class="btn" id="tTrack">Track</button></div>
       </div>
       <div id="tBody"></div>
@@ -1337,9 +1346,19 @@ function renderChart(animate){
 /* ---------- seguidores ---------- */
 const fLazy = lazyList($('#fGrid'), $('#fSentinel'), $('#followers'));
 let fFilter = 'all';
+
+/* lupa del logo con cara, para las pantallas vacías (curiosa, busca, calm = tranquila, feliz) */
+function lupa(k){
+  const face = {
+    curiosa: '<circle class="d" cx="33" cy="39" r="4.5"/><circle class="d" cx="51" cy="39" r="4.5"/><circle cx="35" cy="39" r="1.6" fill="var(--panel)"/><circle cx="53" cy="39" r="1.6" fill="var(--panel)"/><path class="f" d="M35 53 Q42 57 49 53"/>',
+    busca: '<circle class="d" cx="33" cy="39" r="4.5"/><circle class="d" cx="51" cy="39" r="4.5"/><path class="f" d="M34 55 Q42 49 50 55"/><path class="f" d="M28 33 L37 30 M56 33 L47 30"/>',
+    calm: '<path class="f" d="M27 40 Q33 44 39 40 M45 40 Q51 44 57 40"/><path class="f" d="M37 54 Q42 52 47 54"/><text x="72" y="22" fill="var(--mut)" font-size="13" font-weight="700">z</text><text x="80" y="14" fill="var(--mut)" font-size="10" font-weight="700">z</text>',
+    feliz: '<path class="f" d="M27 41 Q33 35 39 41 M45 41 Q51 35 57 41"/><path class="f" d="M33 51 Q42 62 51 51"/>'}[k] || '';
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><style>.lp .r{fill:none;stroke:var(--main-hi);stroke-width:7}.lp .h{stroke:var(--main-hi);stroke-width:9;stroke-linecap:round}.lp .f{fill:none;stroke:var(--main-hi);stroke-width:4;stroke-linecap:round}.lp .d{fill:var(--main-hi)}</style><g class="lp"><circle cx="42" cy="42" r="30" fill="rgba(228,228,231,.06)"/><circle class="r" cx="42" cy="42" r="30"/><line class="h" x1="64" y1="64" x2="88" y2="88"/>${face}</g></svg>`;
+}
 const filterEmpty = filt => filt === 'pin'
-  ? `<div class="empty" style="grid-column:1/-1"><div class="e">☆</div>Aún no has fijado a nadie. Pasa el ratón por una tarjeta y pulsa ⋯ → Fijar.</div>`
-  : `<div class="empty" style="grid-column:1/-1"><div class="e">🏷️</div>Nadie en esta lista tiene esa etiqueta. Usa ⋯ en una tarjeta para ponérsela.</div>`;
+  ? `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('calm')}</div>Aún no has fijado a nadie. Pasa el ratón por una tarjeta y pulsa ⋯ → Fijar.</div>`
+  : `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('busca')}</div>Nadie en esta lista tiene esa etiqueta. Usa ⋯ en una tarjeta para ponérsela.</div>`;
 function renderFollowers(keep=false){
   if(L().categories.every(c=>c.id!==fFilter) && !['all','pin'].includes(fFilter)) fFilter = 'all';
   renderChips($('#fChips'), fFilter, f=>{ fFilter = f; renderFollowers(); });
@@ -1352,10 +1371,10 @@ function renderFollowers(keep=false){
   $('#fCount').textContent = `${num(list.length)} de ${num(state.current.length)}`;
   const anyV = state.current.some(f=>f.v);
   const empty = !state.current.length
-    ? `<div class="empty" style="grid-column:1/-1"><div class="e">👀</div>Todavía no hay seguidores. Haz tu primer track.</div>`
-    : q ? `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`
+    ? `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('curiosa')}</div>Todavía no hay seguidores. Haz tu primer track.</div>`
+    : q ? `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('busca')}</div>Nadie coincide con "${esc(q)}".</div>`
     : fFilter !== 'all' ? filterEmpty(fFilter)
-    : `<div class="empty" style="grid-column:1/-1"><div class="e">✔</div>${anyV ? 'Ninguna cuenta verificada.' : 'Tu último track todavía no guardaba este dato. Aparecerá desde el próximo track.'}</div>`;
+    : `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('feliz')}</div>${anyV ? 'Ninguna cuenta verificada.' : 'Tu último track todavía no guardaba este dato. Aparecerá desde el próximo track.'}</div>`;
   fLazy.set(list, (f,d)=>userCard(f, undefined, d), empty, keep);
 }
 let qT; $('#q').oninput = ()=>{ clearTimeout(qT); qT=setTimeout(()=>renderFollowers(),150); };
@@ -1427,9 +1446,9 @@ function renderRelations(keep=false){
   $('#rCount').textContent = `${num(list.length)} de ${num(all.length)}`;
   $('#ufBtn').hidden = rKind !== 'notBack' || !all.length || unfRunning;
   rLazy.set(list, (f,dl)=>userCard(f, '', dl, rKind==='fans'),
-    q ? `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`
+    q ? `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('busca')}</div>Nadie coincide con "${esc(q)}".</div>`
       : rFilter !== 'all' ? filterEmpty(rFilter)
-      : `<div class="empty" style="grid-column:1/-1"><div class="e">✨</div>Nadie en esta lista.</div>`, keep);
+      : `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('calm')}</div>Nadie en esta lista.</div>`, keep);
 }
 /* ---------- dejar de seguir en lote a quien no te sigue de vuelta ----------
    Es lo unico de FollowLog que cambia la cuenta: lista con casillas, verificados fuera por defecto,
@@ -1560,7 +1579,7 @@ function renderChanges(){
     items.length ? items.map(fn).join('') : '<p class="none">Nadie</p>'}</div></div>`;
   if(!d){
     $('#chSub').textContent = 'Compara un track con el anterior.';
-    $('#chBody').innerHTML = `<div class="card empty"><div class="e">📊</div>${state.history.length ? 'Ya tienes tu primer track. Cuando hagas el siguiente verás aquí quién te siguió y quién se fue.' : 'Haz tu primer track para empezar.'}</div>`;
+    $('#chBody').innerHTML = `<div class="card empty"><div class="e">${lupa('curiosa')}</div>${state.history.length ? 'Ya tienes tu primer track. Cuando hagas el siguiente verás aquí quién te siguió y quién se fue.' : 'Haz tu primer track para empezar.'}</div>`;
     $('#chFollowing').innerHTML = '';
   } else {
     $('#chSub').textContent = `Cambios entre el ${fmtFecha(d.from)} y el ${fmtFecha(d.to)}.`;
@@ -1597,8 +1616,16 @@ $('#folderBtn').onclick = ()=>pywebview.api.open_data_folder();
 let targetData = null, tKind = 'followers';
 function renderTargetSetup(){
   const t = state.target, inp = $('#tIn');
-  if(document.activeElement !== inp) inp.value = t ? t.u : '';
-  $('#tSave').textContent = t ? 'Cambiar' : 'Elegir';
+  const list = state.targets || [], max = state.maxTargets || 3;
+  if(document.activeElement !== inp) inp.value = '';
+  inp.placeholder = list.length ? tr('añadir otra persona') : tr('usuario de la persona');
+  const chips = $('#tChips'); chips.hidden = !list.length;
+  chips.innerHTML = list.map(p=>`<button class="tchip${t && t.u===p.u?' on':''}" data-u="${esc(p.u)}">@${esc(p.u)}</button>`).join('');
+  chips.onclick = async e=>{ const b = e.target.closest('.tchip'); if(!b || (t && t.u === b.dataset.u)) return;
+    const r = await pywebview.api.set_target(b.dataset.u); if(!r.ok){ toast(r.error, true); return; }
+    targetData = null; applyState(r.state); renderTarget(); };
+  $('#tSave').textContent = tr('Añadir'); $('#tSave').disabled = list.length >= max;
+  $('#tClear').textContent = tr('Quitar a @{u}', {u: t ? esc(t.u) : ''});
   $('#tClear').hidden = !t;
   const tb = $('#tTrack'), mb = $('#trackBtn');
   tb.disabled = running || mb.disabled; tb.textContent = running ? 'Trabajando…' : mb.textContent;
@@ -1635,7 +1662,7 @@ function moveTSegPill(squish=false){
 async function renderTarget(){
   renderTargetSetup();
   const t = state.target, body = $('#tBody');
-  if(!t){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">🔎</div>Escribe el @ de una persona para empezar a trackearla.</div>`; return; }
+  if(!t){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">${lupa('curiosa')}</div>Escribe el @ de una persona para empezar a trackearla.</div>`; return; }
   if(!t.profile){ body.innerHTML = `<div class="card empty" style="margin-top:12px"><div class="e">⏳</div>${tr('Se trackeará a <b style="color:var(--txt)">@{u}</b> en tu próximo track.', {u: esc(t.u)})}</div>`; return; }
   if(!targetData){
     body.innerHTML = '<div class="card empty" style="margin-top:12px">Cargando…</div>';
@@ -1674,7 +1701,7 @@ function renderTPane(){
       const q = $('#tq').value.trim().toLowerCase().replace(/^@/,'');
       const list = pinnedFirst(all.filter(f=>f.u.toLowerCase().includes(q) || (f.name||'').toLowerCase().includes(q)));
       $('#tCount').textContent = `${num(list.length)} de ${num(all.length)}`;
-      lz.set(list, (f,dl)=>userCard(f, '', dl, false), `<div class="empty" style="grid-column:1/-1"><div class="e">🔍</div>Nadie coincide con "${esc(q)}".</div>`);
+      lz.set(list, (f,dl)=>userCard(f, '', dl, false), `<div class="empty" style="grid-column:1/-1"><div class="e">${lupa('busca')}</div>Nadie coincide con "${esc(q)}".</div>`);
     };
     let t; $('#tq').oninput = ()=>{ clearTimeout(t); t = setTimeout(draw, 150); };
     draw(); return;
@@ -1696,7 +1723,7 @@ function renderTPane(){
         ${col('ok', `@${u} empezó a seguir a`, gd.added, (f,i)=>userCard(f, '', i*22, false))}
         ${col('bad', `@${u} dejó de seguir a`, gd.removed, (f,i)=>userCard(f, '', i*22, false))}
       </div>` : ''}`
-      : `<div class="card empty"><div class="e">📊</div>Con el próximo track verás quién empezó a seguir a @${u}, quién lo dejó y a quién sigue.</div>`)
+      : `<div class="card empty"><div class="e">${lupa('curiosa')}</div>Con el próximo track verás quién empezó a seguir a @${u}, quién lo dejó y a quién sigue.</div>`)
       + `<h4>Cambios en su perfil</h4><div class="tlog">${prof.length ? prof.join('') : '<p class="sub">Sin cambios de foto, nombre ni @ por ahora.</p>'}</div>`;
     return;
   }
@@ -1769,7 +1796,7 @@ document.addEventListener('keydown', e=>{
 document.addEventListener('fullscreenchange', ()=>{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); });
 
 /* ---------- ajustes ---------- */
-const UI_DEF = {scale: '1', theme: 'gray', motion: 'full', confirmOpen: true, onlineCounter: true, lang: 'es', capture: false};
+const UI_DEF = {scale: '1', theme: 'gray', accent: 'gray', motion: 'full', confirmOpen: true, onlineCounter: true, lang: 'es', capture: false};
 var ui = {...UI_DEF, ...(()=>{ try { return JSON.parse(localStorage.getItem('igt-ui') || '{}'); } catch(e){ return {}; } })()};
 /* ventana adaptada a la pantalla: si 1311 x 784 no cabe, se encoge ventana y contenido en la misma proporcion */
 const PREVIEW_FIT = parseFloat(new URLSearchParams(location.search).get('fit')) || null;   // solo para previsualizar
@@ -1791,6 +1818,7 @@ async function fitToScreen(){
 }
 function applyUi(){
   document.documentElement.dataset.theme = ui.theme;
+  document.documentElement.dataset.accent = ui.accent || 'gray';
   document.documentElement.style.setProperty('--z', (parseFloat(ui.scale) || 1) * fitFactor);
   document.body.classList.toggle('reduced', ui.motion === 'reduced');
   document.body.classList.toggle('capture', !!ui.capture);
@@ -1811,6 +1839,7 @@ applyUi();   // antes de cargar los datos, con lo guardado la ultima vez, para q
 
 const THEMES = [['gray','Gris',['#141416','#1b1b1e','#2d2d32']], ['oled','Negro',['#000000','#0e0e10','#232327']],
                 ['slate','Azul noche',['#0f141b','#161d26','#283342']], ['warm','Cálido',['#17130f','#1f1a15','#362e25']]];
+const ACCENTS = [['gray','Gris','#a1a1aa'], ['blue','Azul niebla','#8fb0d6'], ['lilac','Lila suave','#b1a3dd'], ['mint','Menta','#82c9ae']];
 const SIZES = [['0.9','Pequeño',12], ['1','Normal',14], ['1.12','Grande',16], ['1.25','Muy grande',18]];
 let sback, spanel;
 function openSettings(){
@@ -1837,6 +1866,9 @@ function renderSettings(){
     <div class="row" style="margin-top:6px"><div class="lbl"><b>Tema</b><small>Color del fondo y de las tarjetas</small></div></div>
     <div class="themes">${THEMES.map(([v,n,c])=>`<button class="theme${ui.theme===v?' on':''}" data-k="theme" data-v="${v}" style="background:${c[0]}"><div class="sw">${c.map(x=>`<i style="background:${x}"></i>`).join('')}</div>${n}</button>`).join('')}</div>
 
+    <div class="row" style="margin-top:6px"><div class="lbl"><b>Color de acento</b><small>Botones, pestañas y gráfico</small></div></div>
+    <div class="accents">${ACCENTS.map(([v,n,c])=>`<button class="acc${(ui.accent||'gray')===v?' on':''}" data-k="accent" data-v="${v}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join('')}</div>
+
     <h5>Comportamiento</h5>
     <div class="row"><div class="lbl"><b>Animaciones</b><small>Reducidas: menos movimiento, va más ligera</small></div>
       <div class="opts"><button class="opt${ui.motion==='full'?' on':''}" data-k="motion" data-v="full">Normales</button><button class="opt${ui.motion==='reduced'?' on':''}" data-k="motion" data-v="reduced">Reducidas</button></div></div>
@@ -1848,6 +1880,9 @@ function renderSettings(){
       <button class="switch${state.reminder?' on':''}" id="remSw" aria-label="Recordatorio de track"></button></div>
     <div class="row"><div class="lbl"><b>Contador online</b><small>Suma tus tracks a "Trackeos usados" y "Cuentas trackeadas". Solo envía números, nada de tu cuenta</small></div>
       <button class="switch${ui.onlineCounter!==false?' on':''}" data-toggle="onlineCounter" aria-label="Contador online"></button></div>
+
+    <h5>Otros proyectos</h5>
+    <div class="proj"><img src="data:image/png;base64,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" alt=""><div style="flex:1"><b>FreePresence</b><small>Tu actividad en Discord: juegos, música y más</small></div><button class="sbtn" data-act="freepresence">Abrir</button></div>
 
     <h5>Información</h5>
     <div class="row"><div class="lbl"><b>Versión ${esc(state.version || '')}</b><small>${state.updatesConfigured ? 'Busca actualizaciones al abrir' : 'Actualizaciones automáticas: aún no activadas'}</small></div>
@@ -1872,6 +1907,7 @@ function renderSettings(){
     if(a.dataset.act === 'update'){ closeSettings(); setTimeout(()=>updateFlow(false), 250); }
     if(a.dataset.act === 'tutorial'){ closeSettings(); setTimeout(()=>window.IGTutorial && IGTutorial.start(), 300); }
     if(a.dataset.act === 'folder') pywebview.api.open_data_folder();
+    if(a.dataset.act === 'freepresence') pywebview.api.open_url('https://claude-presence.willig.workers.dev');
     if(a.dataset.act === 'logout'){ closeSettings(); $('#logoutBtn').click(); }
     if(a.dataset.act === 'wipe'){ closeSettings(); setTimeout(()=>openWipe(false), 250); }
     if(a.dataset.act === 'uninstall'){ closeSettings(); setTimeout(()=>openWipe(true), 250); }

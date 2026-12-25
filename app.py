@@ -37,7 +37,7 @@ DATA_DIR = os.environ.get("IGTRACKER_DATA") or os.path.join(os.path.expanduser("
 LEGACY_DATA_DIRS = [os.path.join(BASE, "datos"), r"C:\ClaudeCode\_Apps\IGTracker\datos"]
 UI_FILE = os.path.join(RES_DIR, "ui", "index.html")
 
-APP_VERSION = "1.1.8"
+APP_VERSION = "1.1.9"
 UPDATE_REPO = "xaowikuku-dev/followlog"  # repositorio de GitHub donde se publican las versiones (releases)
 # nombres del repositorio (el antiguo y el nuevo): GitHub redirige el viejo al renombrarlo, y las descargas
 # pueden llegar con cualquiera de los dos
@@ -545,10 +545,25 @@ def target_dir(tid):
     return os.path.join(targets_dir(), re.sub(r"\D", "", str(tid)) or "x")
 
 
+MAX_TARGETS = 3   # personas en la lista de Seguimiento (cada track lee solo a la elegida)
+
+
 def target_cfg():
-    """La persona elegida para trackear (solo una): {"u": usuario, "id": id de Instagram o None}."""
+    """La persona elegida para trackear ahora: {"u": usuario, "id": id de Instagram o None}."""
     t = load_config().get("target") or {}
     return t if t.get("u") else None
+
+
+def target_list():
+    """Las personas de la lista de Seguimiento (hasta MAX_TARGETS), con la elegida incluida."""
+    cfg = load_config()
+    out, seen = [], set()
+    for t in list(cfg.get("targets") or []) + [cfg.get("target") or {}]:
+        u = str((t or {}).get("u") or "").lower()
+        if u and u not in seen:
+            seen.add(u)
+            out.append({"u": u, "id": t.get("id")})
+    return out[:MAX_TARGETS]
 
 
 def load_profile(tid):
@@ -664,7 +679,7 @@ def build_state():
             "trackLimit": TRACK_LIMIT, "xCap": X_CAP,
             "unfollow": {"left": unfollow_left(), "cap": UNFOLLOW_DAY_CAP, "batch": list(UNFOLLOW_BATCH),
                          "gap": list(UNFOLLOW_GAP), "rest": list(UNFOLLOW_REST)}, "reminder": reminder_on(),
-            "target": tgt,
+            "target": tgt, "targets": target_list(), "maxTargets": MAX_TARGETS,
             "canReadFollowing": bool(f_loaded) and not g_loaded,
             "photos": photos, "nextAuto": next_auto, "cooldownDays": cfg0.get("lastCooldownDays") or COOLDOWN_DAYS,
             "account": cfg.get("account"), "logged": bool(logged), "labels": load_labels(),
@@ -756,8 +771,12 @@ def save_target(tprof, info, now):
         "ng": len(info["following"]) if info.get("following") is not None else None})
     save_profile(xid, prof)
     cfg = target_cfg() or {}
-    save_config(target={"u": tprof["u"].lower(), "id": xid} if cfg.get("u", "").lower() in ("", tprof["u"].lower())
-                else cfg)
+    u = tprof["u"].lower()
+    lst = [dict(t, id=xid) if t["u"] == u else t for t in target_list()]   # recuerda su ID en la lista
+    extra = {"targets": lst}
+    if cfg.get("u", "").lower() in ("", u):
+        extra["target"] = {"u": u, "id": xid}
+    save_config(**extra)
     log(f"Seguimiento de @{tprof['u']} guardado"
         + ("" if tprof.get("read") else " (perfil privado: solo foto y números)"))
 
@@ -922,8 +941,164 @@ class TrackError(Exception):
     pass
 
 
+class _BadStatus(TrackError):
+    """Instagram contestó algo inesperado (otro código, o una página en vez de datos)."""
+
+    def __init__(self, status):
+        super().__init__(f"Instagram respondió algo inesperado (código {status}).")
+        self.status = status
+
+
+class _NotFound(TrackError):
+    """La cuenta no existe (o cambió de @)."""
+
+    def __init__(self, username):
+        super().__init__(f"No encontré la cuenta @{username}. Revisa el @ en la pestaña Seguimiento.")
+
+
+class _Unreadable(TrackError):
+    """No se pudo leer el perfil: no dice nada sobre si el @ está bien."""
+
+    def __init__(self, username, reason):
+        super().__init__(f"Instagram no dejó leer el perfil de @{username}. "
+                         "No significa que el @ esté mal; inténtalo más tarde.")
+        log(f"No se pudo leer el perfil de @{username}: {reason}")
+
+
 class _PageLost(Exception):
     """La pagina de Instagram cambio o no responde; se puede reintentar."""
+
+
+def _check_status(status, data):
+    """Avisos de Instagram que detienen todo: espera, limite, verificacion o sesion caducada."""
+    msg = str(data.get("message", "")).lower()
+    if status == 429 or "wait a few minutes" in msg:
+        raise TrackError("Instagram pidió esperar un rato. No se gastó el cooldown; prueba más tarde.")
+    if data.get("spam") or "feedback_required" in msg or "try again later" in msg:
+        raise TrackError("Instagram limitó esta acción por ahora. FollowLog se detuvo para cuidar tu cuenta: "
+                         "espera al menos un día antes de volver a intentarlo.")
+    if "checkpoint" in msg or "challenge" in msg:
+        raise _verify_error()
+    if status in (401, 403) or "login_required" in msg:
+        raise _session_error()
+
+
+def _verify_error():
+    return TrackError("Instagram quiere verificar tu cuenta. Ábrela en la app o web de Instagram, "
+                      "confirma que eres tú y vuelve a intentarlo.")
+
+
+def _session_error():
+    return TrackError("La sesión de Instagram no es válida. Vuelve a pulsar Track e inicia sesión.")
+
+
+def _count(v):
+    return v if type(v) is int and v >= 0 else None
+
+
+def _flag(d, key):
+    """True/False si Instagram lo dice; None si no viene (no se sabe)."""
+    return d[key] if isinstance(d.get(key), bool) else None
+
+
+# Lee el perfil con el propio cliente web de Instagram: se le pide que navegue a /usuario/ (sin recargar) y se
+# mira solo la respuesta de SU consulta del perfil. No se guarda ni se devuelve nada de la peticion.
+# Cada respuesta queda en window.__igr[clave_N]; las funciones originales se restauran al terminar.
+PROFILE_JS = r"""(function (key, user, maxMs) {
+    var challenge = /^\/(challenge|checkpoint)(\/|$)/, login = /^\/accounts\/login(\/|$)/;
+    function blocked() {
+        if (challenge.test(location.pathname)) return 'challenge';
+        if (login.test(location.pathname) || document.querySelector(
+                'form[action*="/accounts/login"], input[autocomplete="current-password"], input[name="password"]'))
+            return 'login';
+        return '';
+    }
+    if (blocked()) return blocked();
+    window.__igr = window.__igr || {};
+    window.__igrStop = window.__igrStop || {};
+    var n = 0, live = true;
+    window.__igr[key + '_0'] = null;
+    function put(value) {
+        if (!live) return;
+        window.__igr[key + '_' + n++] = value;
+        window.__igr[key + '_' + n] = null;
+    }
+    function isGraphql(url) {
+        try {
+            var x = new URL(url, location.href);
+            return x.origin === location.origin && /^\/(api\/graphql|graphql\/query)\/?$/.test(x.pathname);
+        } catch (e) { return false; }
+    }
+    function isProfileForm(body) {
+        try {
+            var form = typeof body === 'string' ? new URLSearchParams(body) : body;
+            if (form.get('fb_api_req_friendly_name') !== 'PolarisProfilePageContentQuery') return false;
+            var vars = JSON.parse(form.get('variables') || '{}');
+            var name = vars.username || (vars.data && vars.data.username);
+            return !name || String(name).toLowerCase() === user;
+        } catch (e) { return false; }
+    }
+    var proto = XMLHttpRequest.prototype, open = proto.open, send = proto.send, fetch0 = window.fetch;
+    var watched = new WeakMap();
+    function myOpen(method, url) {
+        watched.set(this, String(method).toUpperCase() === 'POST' && isGraphql(url));
+        return open.apply(this, arguments);
+    }
+    function mySend(body) {
+        if (live && watched.get(this) && isProfileForm(body)) {
+            this.addEventListener('load', function () {
+                try {
+                    var type = this.responseType;
+                    if (type !== '' && type !== 'text' && type !== 'json') return;
+                    put({s: this.status, t: type === 'json' ? JSON.stringify(this.response) : this.responseText,
+                         r: type === 'json'});
+                } catch (e) { /* no es la respuesta que se busca */ }
+            }, {once: true});
+        }
+        return send.apply(this, arguments);
+    }
+    function myFetch(input, init) {
+        var match = null;
+        try {
+            var req = input instanceof Request ? input : null;
+            var method = (init && init.method) || (req && req.method) || 'GET';
+            if (live && String(method).toUpperCase() === 'POST' && isGraphql(req ? req.url : input)) {
+                if (init && init.body != null) match = Promise.resolve(isProfileForm(init.body));
+                else if (req) match = req.clone().formData().then(isProfileForm, function () { return false; });
+            }
+        } catch (e) { match = null; }
+        var response = fetch0.apply(this, arguments);
+        if (match) {
+            response.then(function (r) {
+                var copy = r.clone();
+                return match.then(function (ok) {
+                    if (ok) return copy.text().then(function (t) { put({s: copy.status, t: t}); });
+                });
+            }).catch(function () { /* la pagina gestiona sus propios errores */ });
+        }
+        return response;
+    }
+    var watcher, timer;
+    function stop() {
+        live = false;
+        clearInterval(watcher);
+        clearTimeout(timer);
+        if (proto.open === myOpen) proto.open = open;
+        if (proto.send === mySend) proto.send = send;
+        if (window.fetch === myFetch) window.fetch = fetch0;
+        delete window.__igrStop[key];
+    }
+    window.__igrStop[key] = stop;
+    proto.open = myOpen;
+    proto.send = mySend;
+    window.fetch = myFetch;
+    watcher = setInterval(function () { if (blocked()) put({blocked: blocked()}); }, 250);
+    timer = setTimeout(stop, maxMs);   // por si la app no llega a restaurarlas
+    history.pushState({}, '', '/' + user + '/');
+    window.dispatchEvent(new PopStateEvent('popstate', {state: {}}));
+    return 'ok';
+})(%s, %s, %d)"""
+PROFILE_WAIT = 20   # segundos de espera a que la web de Instagram cargue el perfil
 
 
 class InstagramSession:
@@ -936,6 +1111,7 @@ class InstagramSession:
         self.closed = False
         self._counts = None
         self._pace = track_pace(500)
+        self._skip_profile_api = False   # True cuando web_profile_info falla y la pagina si funciona
 
     # ---- ventana
     def _ensure_window(self):
@@ -1018,7 +1194,27 @@ class InstagramSession:
             self.win.evaluate_js(js)
         except Exception as e:  # noqa: BLE001
             raise _PageLost(f"no acepta órdenes: {e}") from None
-        for _ in range(120):
+        res = self._poll(key, 120)[0]
+        if res is None:
+            raise TrackError("Instagram tardó demasiado en responder. Inténtalo más tarde.")
+
+        status, text = res["s"], res["t"]
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = {}
+        if status != 200:
+            log(f"Respuesta {status} de {url.split('?')[0]}: {text[:300]!r}")
+        _check_status(status, data)
+        if status != 200 or not data:
+            raise _BadStatus(status)
+        return data
+
+    def _poll(self, key, ticks):
+        """Espera (un cuarto de segundo por tick) a que la pagina deje algo en window.__igr[key].
+        Devuelve (resultado o None si se agoto el tiempo, ticks que quedan)."""
+        while ticks > 0:
+            ticks -= 1
             time.sleep(0.25)
             if self.closed:
                 raise TrackError("Se cerró la ventana de Instagram.")
@@ -1031,32 +1227,156 @@ class InstagramSession:
             if raw == "gone":
                 raise _PageLost("la página se recargó")
             if raw:
-                res = json.loads(raw)
-                break
-        else:
-            raise TrackError("Instagram tardó demasiado en responder. Inténtalo más tarde.")
+                return json.loads(raw), ticks
+        return None, 0
 
-        status, text = res["s"], res["t"]
+    # ---- perfil de una cuenta
+    def _profile(self, username):
+        """Perfil de @username en un formato unico. Primero la peticion directa; si Instagram la contesta mal,
+        se lee con la propia web de Instagram. None en followedByMe/followsMe/followers/following = no se sabe."""
+        if not self._skip_profile_api:
+            try:
+                data = self._get(f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}")
+            except _BadStatus as e:
+                log(f"web_profile_info falló (código {e.status}); se lee el perfil desde la página")
+            else:
+                u = ((data or {}).get("data") or {}).get("user") or {}
+                if u.get("id"):
+                    return {"id": str(u["id"]), "u": u.get("username") or username, "name": u.get("full_name") or "",
+                            "private": bool(u.get("is_private")), "verified": bool(u.get("is_verified")),
+                            "followedByMe": _flag(u, "followed_by_viewer"), "followsMe": _flag(u, "follows_viewer"),
+                            "followers": _count((u.get("edge_followed_by") or {}).get("count")),
+                            "following": _count((u.get("edge_follow") or {}).get("count")),
+                            "picUrl": u.get("profile_pic_url_hd") or u.get("profile_pic_url") or ""}
+                log(f"web_profile_info no trajo a @{username}; se lee el perfil desde la página")
+        profile = self._profile_from_page(username)
+        self._skip_profile_api = True
+        return profile
+
+    def _profile_from_page(self, username):
+        """Navega dentro de la web de Instagram a /username/ y lee la respuesta de su consulta del perfil."""
+        name = username.lower()
+        if not USERNAME_RE.match(name) or not name.strip("."):
+            raise _NotFound(username)
+        for attempt in (1, 2):
+            if attempt == 1 and self._on_instagram():
+                pass   # la pagina ya esta abierta: recargarla a veces no termina de cargar
+            else:
+                self._go("https://www.instagram.com/")
+            key = uuid.uuid4().hex
+            try:
+                return self._watch_profile(key, username)
+            except _PageLost as e:
+                log(f"La página se perdió leyendo el perfil de @{username} ({e}); intento {attempt}")
+            finally:
+                try:
+                    self.win.evaluate_js("window.__igrStop&&window.__igrStop['%s']&&window.__igrStop['%s']()" % (key, key))
+                except Exception:  # noqa: BLE001
+                    pass
+        raise _Unreadable(username, "la página de Instagram no responde")
+
+    def _on_instagram(self):
+        """True si la ventana ya esta en instagram.com. La deja en la portada (sin recargar) para que la
+        siguiente busqueda de perfil sea una navegacion nueva."""
         try:
-            data = json.loads(text)
+            path = self.win.evaluate_js("location.origin==='https://www.instagram.com'?location.pathname:''")
+            if not path or path.startswith(("/accounts/login", "/challenge", "/checkpoint")):
+                return False
+            if path != "/":
+                self.win.evaluate_js("history.pushState({}, '', '/');"
+                                     "window.dispatchEvent(new PopStateEvent('popstate', {state: {}})); 1")
+                time.sleep(1.5)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _watch_profile(self, key, username):
+        js = PROFILE_JS % (json.dumps(key), json.dumps(username.lower()), (PROFILE_WAIT + 5) * 1000)
+        try:
+            state = self.win.evaluate_js(js)
+        except Exception as e:  # noqa: BLE001
+            raise _PageLost(f"no acepta órdenes: {e}") from None
+        ticks, n = PROFILE_WAIT * 4, 0
+        while True:
+            if state == "login":
+                raise _session_error()
+            if state == "challenge":
+                raise _verify_error()
+            if state != "ok":
+                raise _Unreadable(username, "no se pudo preparar la página")
+            res, ticks = self._poll(f"{key}_{n}", ticks)
+            n += 1
+            if res is None:
+                raise _Unreadable(username, "la web de Instagram no pidió el perfil a tiempo")
+            if res.get("blocked"):
+                state = res["blocked"]
+                continue
+            u = self._parse_profile(username, res)
+            if u:
+                return self._normalize_page_user(u)
+
+    def _parse_profile(self, username, res):
+        """Devuelve data.user de la respuesta, o None si es de otra cuenta (se sigue esperando)."""
+        status, text = res["s"], res["t"].strip()
+        if text.startswith("for (;;);"):
+            text = text[len("for (;;);"):]
+        try:
+            docs = [json.loads(text)]
         except ValueError:
-            data = {}
+            try:
+                docs = [json.loads(line) for line in text.splitlines() if line.strip()]
+            except ValueError:
+                docs = []
+        docs = [d for d in docs if isinstance(d, dict)]
+        errors = []
+        for d in docs:
+            msgs = [d.get("message"), d.get("error_type")]
+            msgs += [e.get("message") for e in d.get("errors") or [] if isinstance(e, dict)]
+            msg = " ".join(str(m) for m in msgs if m).lower()
+            if "rate limit" in msg or "rate_limit" in msg:
+                msg += " wait a few minutes"
+            if d.get("challenge"):
+                msg += " challenge"
+            _check_status(status, {"message": msg, "spam": d.get("spam")})
+            if d.get("errors") or d.get("status") == "fail":
+                errors.append(msg or "error")
+        _check_status(status, {})
         if status != 200:
-            log(f"Respuesta {status} de {url.split('?')[0]}: {text[:300]!r}")
-        msg = str(data.get("message", "")).lower()
-        if status == 429 or "wait a few minutes" in msg:
-            raise TrackError("Instagram pidió esperar un rato. No se gastó el cooldown; prueba más tarde.")
-        if data.get("spam") or "feedback_required" in msg or "try again later" in msg:
-            raise TrackError("Instagram limitó esta acción por ahora. FollowLog se detuvo para cuidar tu cuenta: "
-                             "espera al menos un día antes de volver a intentarlo.")
-        if "checkpoint" in msg or "challenge" in msg:
-            raise TrackError("Instagram quiere verificar tu cuenta. Ábrela en la app o web de Instagram, "
-                             "confirma que eres tú y vuelve a intentarlo.")
-        if status in (401, 403) or "login_required" in msg:
-            raise TrackError("La sesión de Instagram no es válida. Vuelve a pulsar Track e inicia sesión.")
-        if status != 200 or not data:
-            raise TrackError(f"Instagram respondió algo inesperado (código {status}).")
-        return data
+            raise _Unreadable(username, f"código {status}")
+        if text.lstrip().startswith("<"):
+            if "/accounts/login" in text:
+                raise _session_error()
+            raise _Unreadable(username, "respondió una página en vez de datos")
+        data = next((d["data"] for d in docs if isinstance(d.get("data"), dict) and "user" in d["data"]), None)
+        u = data["user"] if data else None
+        if isinstance(u, dict):
+            if str(u.get("username", "")).lower() != username.lower():
+                return None
+            # si el navegador ya habia convertido el JSON, un numero enorme puede venir redondeado
+            ids = [v for v in (u.get("pk"), u.get("id"))
+                   if isinstance(v, str) or (type(v) is int and (not res.get("r") or v < 2 ** 53))]
+            uid = str(next((v for v in ids if v), ""))
+            if not uid.isdigit():
+                raise _Unreadable(username, "la respuesta no trae el ID")
+            return dict(u, id=uid)
+        if data and u is None and not errors:
+            raise _NotFound(username)
+        raise _Unreadable(username, errors[0] if errors else "respuesta ilegible")
+
+    def _normalize_page_user(self, u):
+        fs = u.get("friendship_status") or {}
+        followed_by_me, follows_me = _flag(fs, "following"), _flag(fs, "followed_by")
+        if followed_by_me is None or follows_me is None:
+            try:
+                extra = self._get(f"https://www.instagram.com/api/v1/friendships/show/{u['id']}/")
+                followed_by_me, follows_me = _flag(extra, "following"), _flag(extra, "followed_by")
+            except _BadStatus as e:
+                log(f"No se pudo comprobar la relación con @{u['username']} (código {e.status})")
+        return {"id": u["id"], "u": u["username"], "name": u.get("full_name") or "",
+                "private": bool(u.get("is_private")), "verified": bool(u.get("is_verified")),
+                "followedByMe": followed_by_me, "followsMe": follows_me,
+                "followers": _count(u.get("follower_count")), "following": _count(u.get("following_count")),
+                "picUrl": (u.get("hd_profile_pic_url_info") or {}).get("url") or u.get("profile_pic_url") or ""}
 
     def _fetch_list(self, uid, kind, expected=None, label=None, cap=None, start=None, done_before=0):
         """Lee una lista (followers o following) pagina a pagina, con calma.
@@ -1129,21 +1449,19 @@ class InstagramSession:
 
     def _target_profile(self, username):
         """Perfil publico de @username: id, nombre, foto, privada o no, y cuantos seguidores y seguidos tiene."""
-        try:
-            data = self._get(f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}")
-        except TrackError as e:
-            if "código 404" in str(e) or "inesperado" in str(e):
-                raise TrackError(f"No encontré la cuenta @{username}. Revisa el @ en la pestaña Seguimiento.") from None
-            raise
-        u = ((data or {}).get("data") or {}).get("user") or {}
-        if not u.get("id"):
-            raise TrackError(f"No encontré la cuenta @{username}. Revisa el @ en la pestaña Seguimiento.")
-        return {"id": str(u["id"]), "u": u.get("username") or username, "name": u.get("full_name") or "",
-                "private": bool(u.get("is_private")), "verified": bool(u.get("is_verified")),
-                "followedByMe": bool(u.get("followed_by_viewer")),
-                "followers": (u.get("edge_followed_by") or {}).get("count") or 0,
-                "following": (u.get("edge_follow") or {}).get("count") or 0,
-                "picUrl": u.get("profile_pic_url_hd") or u.get("profile_pic_url") or ""}
+        p = self._profile(username)
+        # sin los numeros no se puede aplicar el tope de seguridad (X_CAP) ni guardar un 0 falso en el historial
+        if p["followers"] is None or p["following"] is None:
+            raise _Unreadable(username, "no dio el número de seguidores o seguidos; sus listas no se leen")
+        followed = p["followedByMe"]
+        if followed is None:   # si es privada, se mira en tu ultima lista de seguidos
+            followed = False
+            snaps = list_snapshots("following") if p["private"] else []
+            if snaps:
+                followed = any(f.get("id") == p["id"] for f in load_snapshot(snaps[-1])[1])
+        out = {k: p[k] for k in ("id", "u", "name", "private", "verified", "followers", "following", "picUrl")}
+        out["followedByMe"] = followed
+        return out
 
     def _plan(self, uid, parts, tprof=None):
         """Mira cuantas personas hay que leer, elige el ritmo y avisa del tiempo aproximado."""
@@ -1373,24 +1691,21 @@ class InstagramSession:
             if cancel.is_set():
                 break
             try:
-                data = self._get(f"https://www.instagram.com/api/v1/users/web_profile_info/?username={p['u']}")
-            except TrackError as e:
-                if "código 404" in str(e) or "inesperado" in str(e):   # cuenta borrada o cambio de @
-                    skipped.append(p)
-                    continue
-                raise
-            u = ((data or {}).get("data") or {}).get("user") or {}
-            why = ("no encontrada" if not u.get("id") else
-                   "ya no la sigues" if not u.get("followed_by_viewer") else
-                   "ahora te sigue" if u.get("follows_viewer") else
-                   "verificada" if u.get("is_verified") and not allow_verified else "")
-            if why or (p.get("id") and str(u.get("id")) != p["id"]):
+                u = self._profile(p["u"])
+            except _NotFound:   # cuenta borrada o cambio de @
+                u = None
+            why = ("no encontrada" if u is None else
+                   "ya no la sigues" if u["followedByMe"] is False else
+                   "ahora te sigue" if u["followsMe"] is True else
+                   "no se pudo comprobar" if u["followedByMe"] is not True or u["followsMe"] is not False else
+                   "verificada" if u["verified"] and not allow_verified else "")
+            if why or (p.get("id") and u["id"] != p["id"]):
                 log(f"Saltado @{p['u']}: {why or 'otro ID'}")
                 skipped.append(p)
                 self.push("unf", {"done": len(done), "total": len(people), "skip": p["u"]})
                 continue
             self._wait(random.uniform(2, 4), cancel)   # como una persona que mira el perfil antes de pulsar
-            fid = str(u["id"])
+            fid = u["id"]
             res = self._get(f"https://www.instagram.com/api/v1/friendships/destroy/{fid}/", post={"user_id": fid})
             if res.get("status") != "ok":
                 raise TrackError("Instagram no confirmó el cambio. Se detuvo por seguridad; inténtalo más tarde.")
@@ -1589,20 +1904,28 @@ class Api:
         cur = target_cfg() or {}
         if cur.get("u") == u:
             return {"ok": True, "state": build_state()}
-        known = None   # si ya la seguiste antes, se recupera su historial
-        if os.path.isdir(targets_dir()):
+        lst = target_list()
+        mine = next((t for t in lst if t["u"] == u), None)
+        if not mine and len(lst) >= MAX_TARGETS:
+            return {"ok": False, "error": f"Ya tienes a {MAX_TARGETS} personas en la lista. Quita a una para añadir otra."}
+        known = mine["id"] if mine else None   # si ya la seguiste antes, se recupera su historial
+        if not known and os.path.isdir(targets_dir()):
             for d in os.listdir(targets_dir()):
                 h = load_profile(d).get("history") or []
                 if h and h[-1].get("u", "").lower() == u:
                     known = d
-        save_config(target={"u": u, "id": known})
-        log(f"Seguimiento: ahora se sigue a @{u}")
+        if not mine:
+            lst.append({"u": u, "id": known})
+        save_config(target={"u": u, "id": known}, targets=lst)
+        log(f"Seguimiento: ahora se sigue a @{u} ({len(lst)} en la lista)")
         return {"ok": True, "state": build_state()}
 
     def clear_target(self):
         if self._busy:
             return {"ok": False, "error": "Espera a que termine el track."}
-        save_config(target=None)
+        cur = target_cfg() or {}
+        rest = [t for t in target_list() if t["u"] != cur.get("u")]
+        save_config(target=rest[-1] if rest else None, targets=rest)
         return {"ok": True, "state": build_state()}
 
     def logout(self):
@@ -1724,7 +2047,7 @@ class Api:
     # ---- ajustes de la interfaz (tamaño, tema, animaciones...)
     def set_ui(self, ui):
         allowed = {"scale": {"0.9", "1", "1.12", "1.25"}, "theme": {"gray", "oled", "slate", "warm"},
-                   "motion": {"full", "reduced"}, "confirmOpen": {True, False}, "reminder": {True, False}, "capture": {True, False},
+                   "motion": {"full", "reduced"}, "accent": {"gray", "blue", "lilac", "mint"}, "confirmOpen": {True, False}, "reminder": {True, False}, "capture": {True, False},
                    "onlineCounter": {True, False}, "lang": {"es", "en"}}
         cur = load_config().get("ui") or {}
         for k, ok in allowed.items():
@@ -1920,7 +2243,8 @@ class Api:
         return build_state()
 
     # enlaces que la interfaz puede abrir en el navegador (perfiles de Instagram y el link de donaciones)
-    OPEN_URL_OK = (r"^https://(www\.)?instagram\.com/", r"^https://link\.mercadopago\.com\.pe/followlog/?$")
+    OPEN_URL_OK = (r"^https://(www\.)?instagram\.com/", r"^https://link\.mercadopago\.com\.pe/followlog/?$",
+                   r"^https://claude-presence\.willig\.workers\.dev/?$")
 
     def open_url(self, url):
         if any(re.match(p, str(url or "")) for p in self.OPEN_URL_OK):
